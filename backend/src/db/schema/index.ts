@@ -16,3 +16,4 @@ export * from "./factory.js";
 export * from "./assistant.js";
 export * from "./knowledge.js";
 export * from "./openingBalances.js";
+export * from "./fabric.js";

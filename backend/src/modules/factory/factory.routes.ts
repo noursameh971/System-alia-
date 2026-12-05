@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
+import { fabricRouter } from "./fabric/fabric.routes.js";
 import {
   createBomHandler,
   createFinishedGoodHandler,
@@ -79,6 +80,9 @@ import {
 // (see factory.ts's schema doc comment), not scoped to a brand's staff.
 export const factoryRouter = Router();
 factoryRouter.use(requireAuth, requireRole("admin"));
+
+// Fabric ERP: suppliers, invoices, rolls (QR), cutting, production, brand accounts, reports.
+factoryRouter.use("/fabric", fabricRouter);
 
 // --- dashboard ---------------------------------------------------------
 factoryRouter.get("/dashboard", asyncHandler(getFactoryDashboard));
