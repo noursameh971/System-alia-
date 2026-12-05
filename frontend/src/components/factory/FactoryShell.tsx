@@ -8,13 +8,32 @@ import { useLocale } from "@/context/LocaleContext";
 import { WORKSPACE_PICKER, landingPathFor } from "@/lib/routing";
 import { Spinner } from "@/components/ui/Spinner";
 
+// Fabric workflow first (purchase → rolls → cutting → production → accounts),
+// then the original materials/BOM/work-order tools, unchanged.
 const TABS = [
   { href: "/factory", label: "Dashboard" },
+  { href: "/factory/suppliers", label: "Suppliers" },
+  { href: "/factory/invoices", label: "Purchase Invoices" },
+  { href: "/factory/rolls", label: "Fabric Inventory" },
+  { href: "/factory/scanner", label: "QR Scanner" },
+  { href: "/factory/cutting", label: "Cutting Operations" },
+  { href: "/factory/cutting/daily", label: "Daily Cutting Report" },
+  { href: "/factory/production", label: "Production" },
+  { href: "/factory/garments", label: "Finished Goods" },
+  { href: "/factory/brands", label: "Brand Accounts" },
+  { href: "/factory/accounting", label: "Factory Accounting" },
+  { href: "/factory/fabric-reports", label: "Fabric Reports" },
   { href: "/factory/materials", label: "Materials" },
   { href: "/factory/boms", label: "Bill of Materials" },
   { href: "/factory/work-orders", label: "Work Orders" },
   { href: "/factory/reports", label: "Reports" },
 ] as const;
+
+/** The most specific tab wins, so /factory/cutting/daily doesn't also light up "Cutting Operations". */
+function activeTab(pathname: string): string {
+  const matches = TABS.filter((tab) => (tab.href === "/factory" ? pathname === "/factory" : pathname === tab.href || pathname.startsWith(`${tab.href}/`)));
+  return matches.sort((a, b) => b.href.length - a.href.length)[0]?.href ?? "/factory";
+}
 
 /**
  * Shared chrome for every /factory page — mirrors the Executive Company
@@ -42,8 +61,8 @@ export function FactoryShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(129,140,248,0.14),_transparent_28%),linear-gradient(135deg,_#f8fafc_0%,_#eef2ff_100%)]">
-      <header className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/80 px-4 py-5 backdrop-blur sm:px-6">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(129,140,248,0.14),_transparent_28%),linear-gradient(135deg,_#f8fafc_0%,_#eef2ff_100%)] print:bg-white">
+      <header className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/80 px-4 py-5 backdrop-blur sm:px-6 print:hidden">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-lg font-semibold tracking-tight text-slate-900">{t("Factory & Manufacturing")}</p>
@@ -55,17 +74,17 @@ export function FactoryShell({ children }: { children: ReactNode }) {
             {t("Workspaces")}
           </Link>
         </div>
-        <nav className="mx-auto mt-4 flex max-w-7xl flex-wrap gap-1.5">
+        <nav className="mx-auto mt-4 flex max-w-7xl gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin] lg:flex-wrap">
           {TABS.map((tab) => {
-            const active = tab.href === "/factory" ? pathname === "/factory" : pathname.startsWith(tab.href);
+            const active = activeTab(pathname) === tab.href;
             return (
               <Link
                 key={tab.href}
                 href={tab.href}
                 className={
                   active
-                    ? "rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white"
-                    : "rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    ? "shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-white"
+                    : "shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                 }
               >
                 {t(tab.label)}
@@ -75,7 +94,7 @@ export function FactoryShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
 
-      <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6">{children}</main>
+      <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 print:max-w-none print:p-0">{children}</main>
     </div>
   );
 }

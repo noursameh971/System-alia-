@@ -93,6 +93,17 @@ body {
   }
 }
 
+/* Factory fabric pages (daily cutting report, reports, roll QR labels):
+   unlike .print-area these paginate normally — the content flows across
+   as many sheets as it needs instead of being pinned to one fixed page.
+   The factory header and controls drop out via Tailwind's print:hidden. */
+@media print {
+  .factory-print,
+  .factory-print * {
+    visibility: visible;
+  }
+}
+
 /* Barcode label printing (single-variant quick print + batch) portals its
    printable markup into a dedicated #label-print-root node appended
    directly under <body> (see LabelPrintPortal.tsx), outside the whole
