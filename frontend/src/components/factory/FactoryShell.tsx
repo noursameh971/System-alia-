@@ -5,25 +5,14 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
-  BarChart3,
-  Boxes,
-  ClipboardCheck,
-  ClipboardList,
   Factory,
-  FileSpreadsheet,
-  FileText,
   Handshake,
   LayoutDashboard,
   Layers,
   Menu,
-  Package,
-  QrCode,
-  Receipt,
   Scissors,
   Settings,
-  Truck,
   Wallet,
-  Wrench,
 } from "lucide-react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useLocale } from "@/context/LocaleContext";
@@ -31,63 +20,98 @@ import { WORKSPACE_PICKER, landingPathFor } from "@/lib/routing";
 import { Spinner } from "@/components/ui/Spinner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
-type NavItem = { href: string; label: string; icon: ComponentType<{ className?: string }> };
+type Label = { en: string; ar: string };
+/** A link inside a section. `match` lists every route prefix that belongs to it (its own href is always included). */
+type Tab = Label & { href: string; match?: string[]; pills?: (Label & { href: string; match?: string[] })[] };
+type Section = Label & { href: string; icon: ComponentType<{ className?: string }>; tabs: Tab[] };
 
-/** The Factory workspace's own navigation — grouped by stage of the workflow, like the brand workspace's sidebar. */
-const NAV: { title: string; items: NavItem[] }[] = [
-  { title: "Overview", items: [{ href: "/factory", label: "Dashboard", icon: LayoutDashboard }] },
+/**
+ * The Factory workspace's six sections. Every existing page still exists at
+ * its own URL — the sidebar only lists the sections, and each section shows
+ * its pages as sub-tabs above the content.
+ */
+const SECTIONS: Section[] = [
+  { en: "Dashboard", ar: "لوحة التحكم", href: "/factory", icon: LayoutDashboard, tabs: [] },
   {
-    title: "Fabrics & QR",
-    items: [
-      { href: "/factory/suppliers", label: "Suppliers", icon: Truck },
-      { href: "/factory/invoices", label: "Purchase Invoices", icon: FileText },
-      { href: "/factory/rolls", label: "Fabric Inventory", icon: Layers },
-      { href: "/factory/scanner", label: "QR Scanner", icon: QrCode },
+    en: "Fabrics & QR",
+    ar: "الأقمشة والـ QR",
+    href: "/factory/rolls",
+    icon: Layers,
+    tabs: [
+      { en: "Fabric Inventory", ar: "مخزون القماش", href: "/factory/rolls" },
+      { en: "Purchase Invoices & Excel Import", ar: "فواتير الشراء", href: "/factory/invoices" },
+      { en: "QR Scanner", ar: "ماسح QR", href: "/factory/scanner" },
+      { en: "Suppliers", ar: "الموردون", href: "/factory/suppliers" },
     ],
   },
   {
-    title: "Cutting & Reconciliation",
-    items: [
-      { href: "/factory/cutting", label: "Cutting Operations", icon: Scissors },
-      { href: "/factory/cutting/daily", label: "Daily Cutting Report", icon: ClipboardList },
-      { href: "/factory/cutting/import", label: "Import Cutting Report", icon: FileSpreadsheet },
-      { href: "/factory/reconciliation", label: "Scan Reconciliation", icon: ClipboardCheck },
+    en: "Cutting & Reconciliation",
+    ar: "القص والمطابقة",
+    href: "/factory/reconciliation",
+    icon: Scissors,
+    tabs: [
+      { en: "Scan vs. Cutting Reconciliation", ar: "مطابقة المسح", href: "/factory/reconciliation" },
+      { en: "Import Cutting Report", ar: "استيراد تقرير القص", href: "/factory/cutting/import" },
+      {
+        en: "Cutting Operations & Daily Log",
+        ar: "عمليات وسجل القص",
+        href: "/factory/cutting",
+        pills: [
+          { en: "Cutting operations", ar: "عمليات القص", href: "/factory/cutting" },
+          { en: "Daily cutting log", ar: "سجل القص اليومي", href: "/factory/cutting/daily" },
+        ],
+      },
     ],
   },
   {
-    title: "Finished Goods & Brands",
-    items: [
-      { href: "/factory/production", label: "Production", icon: Factory },
-      { href: "/factory/garments", label: "Finished Goods", icon: Package },
-      { href: "/factory/brands", label: "Brand Accounts", icon: Handshake },
+    en: "Finished Goods & Brands",
+    ar: "المنتجات والبراندات",
+    href: "/factory/finished-goods",
+    icon: Handshake,
+    tabs: [
+      { en: "Brand Accounts — Noori & Alia", ar: "حسابات البراندات", href: "/factory/finished-goods", match: ["/factory/brands"] },
+      { en: "Finished Goods", ar: "المنتجات التامة", href: "/factory/garments" },
+      { en: "Production Batches", ar: "الإنتاج", href: "/factory/production" },
     ],
   },
   {
-    title: "Factory Finance",
-    items: [
-      { href: "/factory/finance", label: "Finance Overview", icon: Wallet },
-      { href: "/factory/accounting", label: "Expenses & Payments", icon: Receipt },
-      { href: "/factory/fabric-reports", label: "Fabric Reports", icon: BarChart3 },
+    en: "Factory Finance",
+    ar: "مالية المصنع",
+    href: "/factory/finance",
+    icon: Wallet,
+    tabs: [
+      { en: "Financial Overview", ar: "النظرة المالية", href: "/factory/finance" },
+      { en: "Expenses & Supplier Payments", ar: "المصروفات والمدفوعات", href: "/factory/accounting" },
+      { en: "Reports", ar: "التقارير", href: "/factory/fabric-reports" },
     ],
   },
-  {
-    title: "Manufacturing (BOM)",
-    items: [
-      { href: "/factory/materials", label: "Materials", icon: Boxes },
-      { href: "/factory/boms", label: "Bill of Materials", icon: Wrench },
-      { href: "/factory/work-orders", label: "Work Orders", icon: ClipboardList },
-      { href: "/factory/reports", label: "Reports", icon: BarChart3 },
-    ],
-  },
-  { title: "Factory Settings", items: [{ href: "/factory/settings", label: "Settings", icon: Settings }] },
+  { en: "Settings", ar: "الإعدادات", href: "/factory/settings", icon: Settings, tabs: [] },
 ];
 
-const ALL_HREFS = NAV.flatMap((group) => group.items.map((item) => item.href));
+const covers = (pathname: string, prefix: string) => (prefix === "/factory" ? pathname === "/factory" : pathname === prefix || pathname.startsWith(`${prefix}/`));
 
-/** The most specific link wins, so /factory/cutting/daily doesn't also light up "Cutting Operations". */
-function activeHref(pathname: string): string {
-  const matches = ALL_HREFS.filter((href) => (href === "/factory" ? pathname === "/factory" : pathname === href || pathname.startsWith(`${href}/`)));
-  return matches.sort((a, b) => b.length - a.length)[0] ?? "/factory";
+/** Longest matching prefix wins, so /factory/cutting/import is "Import", not "Cutting Operations". */
+function bestMatch<T extends { href: string; match?: string[] }>(items: T[], pathname: string): T | undefined {
+  let best: T | undefined;
+  let bestLength = -1;
+  for (const item of items) {
+    for (const prefix of [item.href, ...(item.match ?? [])]) {
+      if (covers(pathname, prefix) && prefix.length > bestLength) {
+        best = item;
+        bestLength = prefix.length;
+      }
+    }
+  }
+  return best;
+}
+
+/** The section and sub-tab a URL belongs to. Pages outside the six sections (e.g. the legacy BOM screens) highlight nothing. */
+function locate(pathname: string): { section?: Section; tab?: Tab } {
+  if (pathname === "/factory") return { section: SECTIONS[0] };
+  const entries: { section: Section; tab?: Tab; href: string; match?: string[] }[] = SECTIONS.flatMap((section) => [{ section, href: section.href }, ...section.tabs.map((tab) => ({ section, tab, href: tab.href, match: tab.match }))]);
+  const hit = bestMatch(entries, pathname);
+  if (!hit) return {};
+  return { section: hit.section, tab: hit.tab ?? hit.section.tabs.find((tab) => tab.href === hit.section.href) };
 }
 
 function LanguageToggle() {
@@ -115,8 +139,8 @@ function LanguageToggle() {
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { t } = useLocale();
-  const current = activeHref(pathname);
+  const { t, locale } = useLocale();
+  const current = locate(pathname).section;
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-4">
@@ -125,29 +149,25 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         </span>
         <p className="text-sm leading-tight font-semibold text-slate-900">{t("Factory & Manufacturing")}</p>
       </div>
-      <nav className="flex-1 overflow-y-auto px-3 py-3 [scrollbar-width:thin]">
-        {NAV.map((group) => (
-          <div key={group.title} className="mb-3">
-            <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">{t(group.title)}</p>
-            {group.items.map((item) => {
-              const active = current === item.href;
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={onNavigate}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                    active ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  <Icon className="size-4 shrink-0" />
-                  {t(item.label)}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
+      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3">
+        {SECTIONS.map((section) => {
+          const active = current === section;
+          const Icon = section.icon;
+          return (
+            <Link
+              key={section.href}
+              href={section.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                active ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <Icon className="size-4 shrink-0" />
+              {locale === "ar" ? section.ar : section.en}
+            </Link>
+          );
+        })}
       </nav>
       <div className="flex flex-col gap-2 border-t border-slate-200 p-3">
         <LanguageToggle />
@@ -164,6 +184,49 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+/** The current section's pages as tabs above the content (plus pills for a tab that holds two pages). */
+function SectionTabs({ section, tab }: { section: Section; tab?: Tab }) {
+  const pathname = usePathname();
+  const { locale } = useLocale();
+  const name = (label: Label) => (locale === "ar" ? label.ar : label.en);
+  const pill = tab?.pills ? bestMatch(tab.pills, pathname) : undefined;
+  return (
+    <div className="flex flex-col gap-2 print:hidden">
+      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:none]">
+        {section.tabs.map((item) => {
+          const active = item === tab;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
+                active ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
+              }`}
+            >
+              {name(item)}
+            </Link>
+          );
+        })}
+      </div>
+      {tab?.pills ? (
+        <div className="flex flex-wrap gap-1.5">
+          {tab.pills.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={item === pill ? "page" : undefined}
+              className={`rounded-full px-3 py-1 text-xs font-medium ${item === pill ? "bg-indigo-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"}`}
+            >
+              {name(item)}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Standalone chrome for every /factory page: a grouped left sidebar on
  * desktop (a slide-in drawer on phones), with its own language switch so
@@ -174,7 +237,7 @@ export function FactoryShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { role, brandCode, isLoading: isSessionLoading } = useCurrentUser();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const isAdmin = role === "admin";
 
@@ -190,7 +253,8 @@ export function FactoryShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const currentLabel = NAV.flatMap((g) => g.items).find((item) => item.href === activeHref(pathname))?.label ?? "Dashboard";
+  const { section, tab } = locate(pathname);
+  const currentLabel = section ? (locale === "ar" ? section.ar : section.en) : t("Factory & Manufacturing");
 
   return (
     <div className="flex min-h-screen bg-slate-50 print:block print:bg-white">
@@ -203,9 +267,12 @@ export function FactoryShell({ children }: { children: ReactNode }) {
           <button type="button" onClick={() => setDrawerOpen(true)} className="rounded-lg p-1.5 text-slate-700 hover:bg-slate-100" aria-label={t("Menu")}>
             <Menu className="size-5" />
           </button>
-          <p className="truncate text-sm font-semibold text-slate-900">{t(currentLabel)}</p>
+          <p className="truncate text-sm font-semibold text-slate-900">{currentLabel}</p>
         </header>
-        <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0">{children}</main>
+        <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0">
+          {section?.tabs.length ? <SectionTabs section={section} tab={tab} /> : null}
+          {children}
+        </main>
       </div>
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
