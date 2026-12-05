@@ -45,6 +45,7 @@ export interface InvoicePreview {
     invoiceDate: string | null;
     supplierName: string | null;
     supplierId: string | null;
+    supplierPhone: string | null;
     fabricType: string | null;
     color: string | null;
     pricePerUnit: number | null;
@@ -87,6 +88,7 @@ const LABELS = {
   invoiceNumber: /رقم\s*(ال)?فاتور|invoice\s*(no|number|#)|^فاتورة\s*رقم/i,
   invoiceDate: /^(ال)?تاريخ|^date\b|invoice\s*date/i,
   supplierName: /المطلوب\s*من|السيد|^(ال)?مورد|^(ال)?تاجر|supplier|vendor|^from\b/i,
+  supplierPhone: /هاتف|تليفون|موبايل|^phone|^mobile|^tel/i,
 };
 const TABLE_HEADERS = {
   fabricType: /^(ال)?صنف|^(ال)?خامة|^item\b|fabric|description|البيان/i,
@@ -305,6 +307,7 @@ export async function previewInvoiceFile(attachmentId: string, override?: Partia
   const invoiceNumberCell = labelValue(LABELS.invoiceNumber);
   const dateCell = labelValue(LABELS.invoiceDate);
   const supplierCell = labelValue(LABELS.supplierName);
+  const phoneCell = labelValue(LABELS.supplierPhone);
 
   const skip = new Set<number>(headerRow === null ? [] : [headerRow]);
   if (firstRow !== null && lastRow !== null) for (let r = firstRow; r <= lastRow + 1; r++) skip.add(r);
@@ -313,6 +316,7 @@ export async function previewInvoiceFile(attachmentId: string, override?: Partia
   const invoiceNumber = invoiceNumberCell === null ? null : cellText(invoiceNumberCell) || null;
   const invoiceDate = dateCell === null ? null : parseDate(dateCell, warnings);
   const supplierName = supplierCell === null ? null : cellText(supplierCell) || null;
+  const supplierPhone = phoneCell === null ? null : cellText(phoneCell) || null;
   const fabricType = table.fabricType !== undefined ? cellText(table.fabricType) || null : null;
   const color = table.color !== undefined ? cellText(table.color) || null : null;
   const pricePerUnit = table.pricePerUnit !== undefined ? cellNumber(table.pricePerUnit) : null;
@@ -381,7 +385,7 @@ export async function previewInvoiceFile(attachmentId: string, override?: Partia
     filename: attachment.filename,
     sheetNames: workbook.SheetNames,
     mapping,
-    header: { invoiceNumber, invoiceDate, supplierName, supplierId, fabricType, color, pricePerUnit, statedRollCount, statedQuantity, statedTotal },
+    header: { invoiceNumber, invoiceDate, supplierName, supplierId, supplierPhone, fabricType, color, pricePerUnit, statedRollCount, statedQuantity, statedTotal },
     rolls,
     computed: { rollCount: rolls.length, totalQuantity, subtotal },
     warnings,

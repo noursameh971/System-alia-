@@ -42,7 +42,7 @@ import {
   startCuttingSheetImport,
   updateCuttingSheetRow,
 } from "./cuttingImport.js";
-import { adjustGarmentStock, deliverGarments, listGarmentStock, listProductionBatches, moveProductionStage, sendCuttingToProduction } from "./garments.service.js";
+import { adjustGarmentStock, deliverGarments, listDeliveries, listGarmentStock, listProductionBatches, moveProductionStage, sendCuttingToProduction } from "./garments.service.js";
 import { loadAttachment, previewInvoiceFile, storeAttachment } from "./invoiceImport.js";
 import {
   createInvoice,
@@ -58,6 +58,12 @@ import {
   voidInvoice,
 } from "./purchasing.service.js";
 import { REPORTS, buildReport, reportToWorkbook } from "./reports.service.js";
+import { getFactoryFinance } from "./finance.service.js";
+import { getFactorySettings, priceCut, settingsView, updateFactorySettings } from "./pricing.service.js";
+import { getScanReconciliation } from "./reconciliation.service.js";
+import { cuttingReportTemplate, invoiceTemplate } from "./templates.js";
+import { db } from "../../../db/client.js";
+import { brands as brandsTable } from "../../../db/schema/index.js";
 import { getRollDetail, getRollsForLabels, listRollLocations, listRolls, markRollDamage, moveRoll, recountRoll, setRollStatus } from "./rolls.service.js";
 
 export const fabricRouter = Router();
@@ -126,6 +132,7 @@ const invoiceSchema = z
   .object({
     supplierId: z.string().uuid().optional(),
     newSupplierName: z.string().trim().max(200).optional(),
+    newSupplierPhone: optionalText(50),
     invoiceNumber: z.string().trim().min(1).max(60),
     invoiceDate: dateOnly,
     fabricType: z.string().trim().min(1).max(150),
@@ -311,8 +318,61 @@ fabricRouter.post(
 fabricRouter.get("/garments", ok((req) => listGarmentStock(filters(req))));
 fabricRouter.post(
   "/garments/deliver",
-  validateBody(z.object({ stockId: z.string().uuid(), quantity: z.number().int().positive(), notes: optionalText(500) })),
+  validateBody(
+    z.object({
+      stockId: z.string().uuid(),
+      quantity: z.number().int().positive(),
+      unitPrice: amount.nullish(),
+      deliveryDate: dateOnly.nullish(),
+      notes: optionalText(500),
+    }),
+  ),
   ok((req) => deliverGarments(req.body, actor(req))),
+);
+fabricRouter.get("/deliveries", ok((req) => listDeliveries(filters(req))));
+fabricRouter.get("/pricing/cutting/:id", ok((req) => priceCut(db, param(req, "id"))));
+
+// --- Settings, finance, reconciliation, templates ------------------------------
+fabricRouter.get("/settings", ok(async () => settingsView(await getFactorySettings())));
+fabricRouter.put(
+  "/settings",
+  validateBody(
+    z.object({
+      markupPercent: amount,
+      rateAbaya: amount,
+      rateCasual: amount,
+      rateDefault: amount,
+      includeWasteInCost: z.boolean(),
+      autoChargeOnDelivery: z.boolean(),
+      lowStockMeters: amount,
+      varianceToleranceMeters: amount,
+      labelFactoryName: z.string().trim().max(150),
+    }),
+  ),
+  ok((req) => updateFactorySettings(req.body, actor(req))),
+);
+fabricRouter.get("/finance", ok((req) => getFactoryFinance(filters(req))));
+fabricRouter.get(
+  "/reconciliation",
+  ok((req) => {
+    const date = String(req.query.date ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw ApiError.badRequest("date must be YYYY-MM-DD");
+    const jobId = typeof req.query.jobId === "string" && req.query.jobId ? z.string().uuid().parse(req.query.jobId) : undefined;
+    return getScanReconciliation({ date, jobId });
+  }),
+);
+const sendXlsx = (res: Response, filename: string, bytes: Buffer) => {
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  res.send(bytes);
+};
+fabricRouter.get("/templates/invoice", asyncHandler(async (_req: Request, res: Response) => sendXlsx(res, "purchase-invoice-template.xlsx", invoiceTemplate())));
+fabricRouter.get(
+  "/templates/cutting-report",
+  asyncHandler(async (_req: Request, res: Response) => {
+    const names = (await db.select({ name: brandsTable.name }).from(brandsTable)).map((b) => b.name);
+    sendXlsx(res, "daily-cutting-report-template.xlsx", cuttingReportTemplate(names));
+  }),
 );
 fabricRouter.post(
   "/garments/adjust",

@@ -291,7 +291,7 @@ export async function getFabricDashboard(brandId?: string) {
   const lowStock = await db.execute<{ fabric_type: string; color: string | null; on_hand: string; rolls: number }>(sql`
     select r.fabric_type, r.color, sum(r.on_hand_length)::text as on_hand, count(*) filter (where r.on_hand_length > 0)::int as rolls
     from fabric_rolls r join factory_purchase_invoices i on i.id = r.invoice_id where i.deleted_at is null
-    group by r.fabric_type, r.color having sum(r.on_hand_length) < 50 order by sum(r.on_hand_length)
+    group by r.fabric_type, r.color having sum(r.on_hand_length) < (select low_stock_meters from factory_settings where id = 1) order by sum(r.on_hand_length)
   `);
 
   const [activity] = (

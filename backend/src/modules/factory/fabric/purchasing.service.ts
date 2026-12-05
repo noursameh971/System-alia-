@@ -137,6 +137,8 @@ export interface CreateInvoiceInput {
   supplierId?: string;
   /** Creates the supplier on the fly (e.g. from an Excel import naming a new trader). */
   newSupplierName?: string;
+  /** Phone for a supplier created on the fly (from an imported invoice). */
+  newSupplierPhone?: string | null;
   invoiceNumber: string;
   invoiceDate: string;
   fabricType: string;
@@ -186,7 +188,7 @@ export async function createInvoice(input: CreateInvoiceInput, actorUserId: stri
           .select({ id: factorySuppliers.id })
           .from(factorySuppliers)
           .where(and(sql`lower(${factorySuppliers.name}) = lower(${input.newSupplierName.trim()})`, isNull(factorySuppliers.deletedAt)));
-        supplierId = existing?.id ?? (await insertSupplier(tx, { name: input.newSupplierName }, actorUserId)).id;
+        supplierId = existing?.id ?? (await insertSupplier(tx, { name: input.newSupplierName, phone: input.newSupplierPhone ?? null }, actorUserId)).id;
       } else {
         const [supplier] = await tx
           .select({ id: factorySuppliers.id })

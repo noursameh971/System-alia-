@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "../../../db/client.js";
 import {
+  brandFactoryTransactions,
   brands,
   cuttingOperations,
   cuttingSizeQuantities,
@@ -13,6 +14,9 @@ import {
   type ProductionStage,
 } from "../../../db/schema/index.js";
 import { ApiError } from "../../../utils/apiError.js";
+import { businessDate } from "../../../utils/businessDate.js";
+import { MONEY, fromUnits, num, toUnits } from "./decimal.js";
+import { getFactorySettings, priceCut } from "./pricing.service.js";
 import { nextCode } from "./purchasing.service.js";
 import type { Tx } from "./rollLedger.js";
 
@@ -71,22 +75,42 @@ export async function sendCuttingToProduction(cuttingId: string, input: { respon
   });
 }
 
+/**
+ * Adds completed pieces to the brand's stock line. Unit cost and price are
+ * kept as weighted averages (in SQL numeric, so exact), because one line —
+ * same model, fabric, colour, size — can be fed by several cuts that cost
+ * different amounts.
+ */
 async function addToGarmentStock(
   tx: Tx,
   key: { brandId: string; model: string; fabricType: string; color: string; size: string },
   quantity: number,
+  pricing: { unitCost: string; unitPrice: string },
   batchLineId: string,
   actorUserId: string,
 ) {
   const [stock] = await tx
     .insert(garmentStock)
-    .values({ ...key, quantity })
+    .values({ ...key, quantity, unitCost: pricing.unitCost, unitPrice: pricing.unitPrice })
     .onConflictDoUpdate({
       target: [garmentStock.brandId, garmentStock.model, garmentStock.fabricType, garmentStock.color, garmentStock.size],
-      set: { quantity: sql`${garmentStock.quantity} + ${quantity}`, updatedAt: new Date() },
+      set: {
+        unitCost: sql`round((${garmentStock.quantity} * ${garmentStock.unitCost} + ${quantity} * ${pricing.unitCost}::numeric) / (${garmentStock.quantity} + ${quantity}), 2)`,
+        unitPrice: sql`round((${garmentStock.quantity} * ${garmentStock.unitPrice} + ${quantity} * ${pricing.unitPrice}::numeric) / (${garmentStock.quantity} + ${quantity}), 2)`,
+        quantity: sql`${garmentStock.quantity} + ${quantity}`,
+        updatedAt: new Date(),
+      },
     })
     .returning({ id: garmentStock.id });
-  await tx.insert(garmentStockMovements).values({ stockId: stock!.id, movementType: "produced", quantity, batchLineId, performedBy: actorUserId });
+  await tx.insert(garmentStockMovements).values({
+    stockId: stock!.id,
+    movementType: "produced",
+    quantity,
+    batchLineId,
+    unitPrice: pricing.unitPrice,
+    amount: fromUnits(toUnits(pricing.unitPrice, MONEY) * BigInt(quantity), MONEY),
+    performedBy: actorUserId,
+  });
 }
 
 /**
@@ -119,21 +143,26 @@ export async function moveProductionStage(
         [STAGE_KEY[input.toStage]]: sql`${STAGE_COLUMN[input.toStage]} + ${input.quantity}`,
       })
       .where(eq(garmentBatchLines.id, line.id));
+    // Completed pieces are priced from their cut at this moment, with the current settings.
+    const [batch] = await tx.select().from(garmentProductionBatches).where(eq(garmentProductionBatches.id, line.batchId));
+    const pricing = input.toStage === "completed" ? (await priceCut(tx, batch!.cuttingId)).exact : null;
     await tx.insert(garmentProductionMoves).values({
       lineId: line.id,
       fromStage: input.fromStage,
       toStage: input.toStage,
       quantity: input.quantity,
       notes: input.notes?.trim() || null,
+      unitCost: pricing?.unitCost ?? null,
+      unitPrice: pricing?.unitPrice ?? null,
       performedBy: actorUserId,
     });
 
-    if (input.toStage === "completed") {
-      const [batch] = await tx.select().from(garmentProductionBatches).where(eq(garmentProductionBatches.id, line.batchId));
+    if (pricing) {
       await addToGarmentStock(
         tx,
         { brandId: batch!.brandId, model: batch!.model, fabricType: batch!.fabricType, color: line.color, size: line.size },
         input.quantity,
+        pricing,
         line.id,
         actorUserId,
       );
@@ -198,6 +227,8 @@ export async function listProductionBatches(filters: { brandId?: string; from?: 
   const byBatch = new Map<string, typeof lines>();
   for (const line of lines) byBatch.set(line.batchId, [...(byBatch.get(line.batchId) ?? []), line]);
 
+  // Current price per piece for each batch's cut, so the screen shows what completed pieces will be charged at.
+  const pricing = new Map(await Promise.all(batches.map(async (b) => [b.id, await priceCut(db, b.cuttingId)] as const)));
   return batches.map((batch) => {
     const batchLines = byBatch.get(batch.id) ?? [];
     const totals = batchLines.reduce(
@@ -212,7 +243,14 @@ export async function listProductionBatches(filters: { brandId?: string; from?: 
       }),
       { cut: 0, waiting: 0, inProduction: 0, qualityControl: 0, rework: 0, completed: 0, rejected: 0 },
     );
-    return { ...batch, status: batchStatus(batchLines, false), totals, lines: batchLines };
+    const price = pricing.get(batch.id)!;
+    return {
+      ...batch,
+      status: batchStatus(batchLines, false),
+      totals,
+      lines: batchLines,
+      pricing: { materialPerPiece: price.materialPerPiece, manufacturingRate: price.manufacturingRate, unitCost: price.unitCost, markupPercent: price.markupPercent, unitPrice: price.unitPrice },
+    };
   });
 }
 
@@ -228,6 +266,8 @@ export async function listGarmentStock(filters: { brandId?: string; model?: stri
       size: garmentStock.size,
       quantity: garmentStock.quantity,
       delivered: garmentStock.delivered,
+      unitCost: garmentStock.unitCost,
+      unitPrice: garmentStock.unitPrice,
       updatedAt: garmentStock.updatedAt,
     })
     .from(garmentStock)
@@ -239,23 +279,118 @@ export async function listGarmentStock(filters: { brandId?: string; model?: stri
         filters.color ? sql`${garmentStock.color} ilike ${`%${filters.color}%`}` : undefined,
       ),
     )
-    .orderBy(asc(brands.name), asc(garmentStock.model), asc(garmentStock.color), asc(garmentStock.size));
+    .orderBy(asc(brands.name), asc(garmentStock.model), asc(garmentStock.color), asc(garmentStock.size))
+    .then((rows) =>
+      rows.map((r) => ({
+        ...r,
+        unitCost: num(r.unitCost),
+        unitPrice: num(r.unitPrice),
+        stockValue: num(fromUnits(toUnits(r.unitCost, MONEY) * BigInt(r.quantity), MONEY)),
+      })),
+    );
 }
 
-/** Hands finished garments over to their brand. */
-export async function deliverGarments(input: { stockId: string; quantity: number; notes?: string | null }, actorUserId: string) {
+/**
+ * Hands finished garments over to their brand. The delivery is priced at
+ * the stock line's unit price (or an override), and — when "charge brands
+ * automatically" is on — the brand's factory account is charged in the same
+ * transaction, so a delivery and its invoice can never drift apart.
+ */
+export async function deliverGarments(
+  input: { stockId: string; quantity: number; unitPrice?: number | string | null; deliveryDate?: string | null; notes?: string | null },
+  actorUserId: string,
+) {
   if (!Number.isInteger(input.quantity) || input.quantity <= 0) throw ApiError.badRequest("Quantity must be a whole number above 0");
   return db.transaction(async (tx) => {
     const [stock] = await tx.select().from(garmentStock).where(eq(garmentStock.id, input.stockId)).for("update");
     if (!stock) throw ApiError.notFound("Stock line not found");
     if (stock.quantity < input.quantity) throw ApiError.conflict(`Only ${stock.quantity} in stock`);
+    const settings = await getFactorySettings(tx);
+    const unitPrice = toUnits(input.unitPrice ?? stock.unitPrice, MONEY);
+    const amount = unitPrice * BigInt(input.quantity);
+    const date = input.deliveryDate || businessDate();
+
+    let brandTransactionId: string | null = null;
+    if (settings.autoChargeOnDelivery && amount > 0n) {
+      const [charge] = await tx
+        .insert(brandFactoryTransactions)
+        .values({
+          brandId: stock.brandId,
+          kind: "invoice",
+          amount: fromUnits(amount, MONEY),
+          transactionDate: date,
+          reference: "Delivery",
+          notes: `${stock.model} · ${stock.color} / ${stock.size} × ${input.quantity} @ ${fromUnits(unitPrice, MONEY)}`,
+          createdBy: actorUserId,
+        })
+        .returning({ id: brandFactoryTransactions.id });
+      brandTransactionId = charge!.id;
+    }
+
     await tx
       .update(garmentStock)
       .set({ quantity: stock.quantity - input.quantity, delivered: stock.delivered + input.quantity, updatedAt: new Date() })
       .where(eq(garmentStock.id, stock.id));
-    await tx.insert(garmentStockMovements).values({ stockId: stock.id, movementType: "delivered", quantity: input.quantity, notes: input.notes?.trim() || null, performedBy: actorUserId });
-    return { delivered: true };
+    await tx.insert(garmentStockMovements).values({
+      stockId: stock.id,
+      movementType: "delivered",
+      quantity: input.quantity,
+      unitPrice: fromUnits(unitPrice, MONEY),
+      amount: fromUnits(amount, MONEY),
+      brandTransactionId,
+      notes: input.notes?.trim() || null,
+      performedBy: actorUserId,
+    });
+    return { delivered: true, amount: num(fromUnits(amount, MONEY)), charged: brandTransactionId !== null };
   });
+}
+
+/** Itemised deliveries to a brand: what, how many, at what price, and the charge it raised. */
+export async function listDeliveries(filters: { brandId?: string; from?: string; to?: string } = {}) {
+  const rows = await db.execute<{
+    id: string;
+    created_at: string;
+    brand_id: string;
+    brand_name: string;
+    model: string;
+    fabric_type: string;
+    color: string;
+    size: string;
+    quantity: number;
+    unit_price: string | null;
+    amount: string | null;
+    charged: boolean;
+    notes: string | null;
+    user_name: string;
+  }>(sql`
+    select m.id, m.created_at::text, s.brand_id, b.name as brand_name, s.model, s.fabric_type, s.color, s.size, m.quantity,
+      m.unit_price::text, m.amount::text, (m.brand_transaction_id is not null) as charged, m.notes, u.full_name as user_name
+    from garment_stock_movements m
+    join garment_stock s on s.id = m.stock_id
+    join brands b on b.id = s.brand_id
+    join users u on u.id = m.performed_by
+    where m.movement_type = 'delivered'
+      ${filters.brandId ? sql`and s.brand_id = ${filters.brandId}` : sql``}
+      ${filters.from ? sql`and m.created_at >= ${filters.from}::date` : sql``}
+      ${filters.to ? sql`and m.created_at < (${filters.to}::date + 1)` : sql``}
+    order by m.created_at desc
+  `);
+  return rows.rows.map((r) => ({
+    id: r.id,
+    deliveredAt: r.created_at,
+    brandId: r.brand_id,
+    brandName: r.brand_name,
+    model: r.model,
+    fabricType: r.fabric_type,
+    color: r.color,
+    size: r.size,
+    quantity: r.quantity,
+    unitPrice: r.unit_price === null ? null : num(r.unit_price),
+    amount: r.amount === null ? null : num(r.amount),
+    charged: r.charged,
+    notes: r.notes,
+    deliveredBy: r.user_name,
+  }));
 }
 
 /** Signed stock correction with a reason (a recount, a damaged piece found later). */

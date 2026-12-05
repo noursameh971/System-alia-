@@ -9,7 +9,7 @@
  * A brand enters at cutting: every cutting operation, and everything
  * downstream of it, belongs to exactly one brand.
  */
-import { customType, date, index, integer, jsonb, numeric, pgTable, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { brands } from "./brands.js";
 import { orders } from "./orders.js";
@@ -308,6 +308,8 @@ export const garmentProductionMoves = pgTable(
     toStage: varchar("to_stage", { length: 20 }).$type<ProductionStage>().notNull(),
     quantity: integer("quantity").notNull(),
     notes: text("notes"),
+    unitCost: numeric("unit_cost", { precision: 14, scale: 2 }),
+    unitPrice: numeric("unit_price", { precision: 14, scale: 2 }),
     performedBy: uuid("performed_by")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
@@ -329,6 +331,9 @@ export const garmentStock = pgTable(
     size: varchar("size", { length: 10 }).notNull(),
     quantity: integer("quantity").notNull().default(0),
     delivered: integer("delivered").notNull().default(0),
+    // Weighted averages over everything that entered this line (migration 0035).
+    unitCost: numeric("unit_cost", { precision: 14, scale: 2 }).notNull().default("0"),
+    unitPrice: numeric("unit_price", { precision: 14, scale: 2 }).notNull().default("0"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [unique("uq_garment_stock").on(table.brandId, table.model, table.fabricType, table.color, table.size)],
@@ -344,6 +349,9 @@ export const garmentStockMovements = pgTable(
     movementType: varchar("movement_type", { length: 20 }).$type<"produced" | "delivered" | "adjustment">().notNull(),
     quantity: integer("quantity").notNull(),
     batchLineId: uuid("batch_line_id").references(() => garmentBatchLines.id, { onDelete: "restrict" }),
+    unitPrice: numeric("unit_price", { precision: 14, scale: 2 }),
+    amount: numeric("amount", { precision: 14, scale: 2 }),
+    brandTransactionId: uuid("brand_transaction_id").references(() => brandFactoryTransactions.id, { onDelete: "set null" }),
     notes: text("notes"),
     performedBy: uuid("performed_by")
       .notNull()
@@ -426,4 +434,24 @@ export const factoryImportRows = pgTable(
     cuttingId: uuid("cutting_id").references(() => cuttingOperations.id, { onDelete: "set null" }),
   },
   (table) => [unique("uq_factory_import_rows").on(table.jobId, table.rowNumber), index("ix_factory_import_rows_fingerprint").on(table.fingerprint)],
+);
+
+/** Singleton (id = 1): pricing rates, markup, thresholds and label text for the factory (migration 0035). */
+export const factorySettings = pgTable(
+  "factory_settings",
+  {
+    id: integer("id").primaryKey().default(1),
+    markupPercent: numeric("markup_percent", { precision: 7, scale: 2 }).notNull().default("0"),
+    rateAbaya: numeric("rate_abaya", { precision: 12, scale: 2 }).notNull().default("0"),
+    rateCasual: numeric("rate_casual", { precision: 12, scale: 2 }).notNull().default("0"),
+    rateDefault: numeric("rate_default", { precision: 12, scale: 2 }).notNull().default("0"),
+    includeWasteInCost: boolean("include_waste_in_cost").notNull().default(true),
+    autoChargeOnDelivery: boolean("auto_charge_on_delivery").notNull().default(true),
+    lowStockMeters: numeric("low_stock_meters", { precision: 10, scale: 2 }).notNull().default("50"),
+    varianceToleranceMeters: numeric("variance_tolerance_meters", { precision: 10, scale: 2 }).notNull().default("0.5"),
+    labelFactoryName: varchar("label_factory_name", { length: 150 }).notNull().default("Factory"),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("factory_settings_id_check", sql`${table.id} = 1`)],
 );
