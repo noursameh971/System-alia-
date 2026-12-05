@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatTile } from "@/components/dashboard/StatTile";
+import { RollPrintButton } from "@/components/factory/fabric/RollPrintButton";
 import { FilterBar, Loading, LoadError, Panel, ROLL_STATUS_LABEL, RollStatusBadge, fmtM } from "@/components/factory/fabric/shared";
 
 const STATUS_OPTIONS = (Object.keys(ROLL_STATUS_LABEL) as RollStatus[]).map((value) => ({ value, label: ROLL_STATUS_LABEL[value] }));
@@ -97,6 +98,9 @@ export default function FabricInventoryPage() {
                   <TableHead className="text-end">{t("Value")}</TableHead>
                   <TableHead>{t("Location")}</TableHead>
                   <TableHead>{t("Status")}</TableHead>
+                  <TableHead className="w-10">
+                    <span className="sr-only">{t("Print label")}</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -146,6 +150,9 @@ export default function FabricInventoryPage() {
                     <TableCell className="text-sm text-slate-600">{r.location}</TableCell>
                     <TableCell>
                       <RollStatusBadge status={r.status} />
+                    </TableCell>
+                    <TableCell className="py-1">
+                      <RollPrintButton roll={r} />
                     </TableCell>
                   </TableRow>
                 ))}

@@ -1810,4 +1810,6 @@ export const ar: Record<string, string> = {
   "without roll ID": "بدون رقم توب",
   "Whole roll": "التوب كامل",
   "Part of the roll": "جزء من التوب",
+  "Print label": "طباعة الملصق",
+  "labels": "ملصقات",
 };
