@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
-import { createBrandTransaction, deleteBrandTransaction, getBrandAccounts, listBrandTransactions, type BrandAccount, type BrandTransaction, type Filters } from "@/lib/fabric";
+import { createBrandTransaction, deleteBrandTransaction, getBrandAccounts, listBrandTransactions, listDeliveries, type BrandAccount, type BrandTransaction, type Filters } from "@/lib/fabric";
 import { useLocale } from "@/context/LocaleContext";
 import { formatPrice } from "@/lib/formatPrice";
 import { Badge } from "@/components/ui/Badge";
@@ -22,6 +22,7 @@ export default function BrandAccountsPage() {
   const [filters, setFilters] = useState<Filters>({});
   const { data: accounts, error, isLoading, mutate: refreshAccounts } = useSWR(["brand-accounts", filters.from, filters.to], () => getBrandAccounts({ from: filters.from, to: filters.to }));
   const { data: transactions, mutate: refreshTransactions } = useSWR(["brand-transactions", filters], () => listBrandTransactions(filters));
+  const { data: deliveries } = useSWR(["brand-deliveries", filters], () => listDeliveries(filters));
   const [adding, setAdding] = useState<BrandAccount | null>(null);
   const refresh = () => {
     void refreshAccounts();
@@ -71,6 +72,45 @@ export default function BrandAccountsPage() {
                 </p>
               </div>
             ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Deliveries to brands" subtitle="Every delivery of finished pieces, priced automatically and charged to the brand's account.">
+        {!deliveries?.length ? (
+          <p className="text-sm text-slate-500">{t("No deliveries yet.")}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>{t("Date")}</TableHead>
+                  <TableHead>{t("Brand")}</TableHead>
+                  <TableHead>{t("Model")}</TableHead>
+                  <TableHead>{t("Color / size")}</TableHead>
+                  <TableHead className="text-end">{t("Quantity")}</TableHead>
+                  <TableHead className="text-end">{t("Price per piece")}</TableHead>
+                  <TableHead className="text-end">{t("Amount")}</TableHead>
+                  <TableHead>{t("Charged")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {deliveries.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell className="whitespace-nowrap">{d.deliveredAt.slice(0, 10)}</TableCell>
+                    <TableCell>{d.brandName}</TableCell>
+                    <TableCell>{d.model}</TableCell>
+                    <TableCell>
+                      {d.color} / {d.size}
+                    </TableCell>
+                    <TableCell className="text-end tabular-nums">{d.quantity}</TableCell>
+                    <TableCell className="text-end tabular-nums">{d.unitPrice === null ? "—" : formatPrice(d.unitPrice)}</TableCell>
+                    <TableCell className="text-end font-medium tabular-nums">{d.amount === null ? "—" : formatPrice(d.amount)}</TableCell>
+                    <TableCell>{d.charged ? <Badge variant="success">{t("Yes")}</Badge> : <Badge>{t("No")}</Badge>}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
         )}
       </Panel>

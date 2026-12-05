@@ -3,8 +3,8 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, FileSpreadsheet, Upload } from "lucide-react";
-import { importInvoiceFile, remapInvoiceFile, type InvoiceMapping, type InvoicePreview } from "@/lib/fabric";
+import { AlertTriangle, Download, FileSpreadsheet, Upload } from "lucide-react";
+import { downloadInvoiceTemplate, importInvoiceFile, remapInvoiceFile, type InvoiceMapping, type InvoicePreview } from "@/lib/fabric";
 import { useLocale } from "@/context/LocaleContext";
 import { formatPrice } from "@/lib/formatPrice";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ function draftFromPreview(preview: InvoicePreview): InvoiceDraft {
     ...base,
     supplierId: preview.header.supplierId ?? "",
     newSupplierName: preview.header.supplierId ? "" : (preview.header.supplierName ?? ""),
+    newSupplierPhone: preview.header.supplierPhone ?? "",
     invoiceNumber: preview.header.invoiceNumber ?? "",
     invoiceDate: preview.header.invoiceDate ?? base.invoiceDate,
     fabricType: preview.header.fabricType ?? "",
@@ -82,6 +83,12 @@ export default function ImportInvoicePage() {
       <Panel
         title="Import a trader's Excel invoice"
         subtitle="The file is read automatically: invoice number, date, supplier, fabric, every roll's measurements and the price. Check the preview, correct anything, then save. The original file is kept with the invoice."
+        actions={
+          <Button size="sm" variant="outline" onClick={() => void downloadInvoiceTemplate().catch((err) => toast.error(errorMessage(err)))}>
+            <Download className="size-3.5" />
+            {t("Download Excel template")}
+          </Button>
+        }
       >
         <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFile} />
         <Button onClick={() => inputRef.current?.click()} disabled={busy}>

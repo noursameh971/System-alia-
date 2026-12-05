@@ -15,6 +15,7 @@ import { Field, errorMessage, fmtM, todayCairo, useSuppliers } from "./shared";
 export interface InvoiceDraft {
   supplierId: string;
   newSupplierName: string;
+  newSupplierPhone: string;
   invoiceNumber: string;
   invoiceDate: string;
   fabricType: string;
@@ -35,6 +36,7 @@ export function emptyDraft(): InvoiceDraft {
   return {
     supplierId: "",
     newSupplierName: "",
+    newSupplierPhone: "",
     invoiceNumber: "",
     invoiceDate: todayCairo(),
     fabricType: "",
@@ -95,6 +97,7 @@ export function InvoiceEditor({ initial, attachmentId, onSaved }: { initial: Inv
       const payload: CreateInvoiceInput = {
         supplierId: draft.supplierId || undefined,
         newSupplierName: draft.supplierId ? undefined : draft.newSupplierName,
+        newSupplierPhone: draft.supplierId ? undefined : draft.newSupplierPhone || undefined,
         invoiceNumber: draft.invoiceNumber,
         invoiceDate: draft.invoiceDate,
         fabricType: draft.fabricType,
@@ -136,9 +139,14 @@ export function InvoiceEditor({ initial, attachmentId, onSaved }: { initial: Inv
           </Select>
         </Field>
         {!draft.supplierId ? (
-          <Field label="New supplier name">
-            <Input required value={draft.newSupplierName} onChange={(e) => set("newSupplierName", e.target.value)} />
-          </Field>
+          <>
+            <Field label="New supplier name">
+              <Input required value={draft.newSupplierName} onChange={(e) => set("newSupplierName", e.target.value)} />
+            </Field>
+            <Field label="Supplier phone">
+              <Input value={draft.newSupplierPhone} onChange={(e) => set("newSupplierPhone", e.target.value)} inputMode="tel" />
+            </Field>
+          </>
         ) : null}
         <Field label="Invoice number">
           <Input required value={draft.invoiceNumber} onChange={(e) => set("invoiceNumber", e.target.value)} />

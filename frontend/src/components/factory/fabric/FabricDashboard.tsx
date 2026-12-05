@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { AlertTriangle, Boxes, Factory, Layers, PackageCheck, Ruler, Scissors, Trash2, Wallet } from "lucide-react";
-import { getFabricDashboard } from "@/lib/fabric";
+import { getFabricDashboard, getFactorySettings } from "@/lib/fabric";
 import { useLocale } from "@/context/LocaleContext";
 import { formatPrice } from "@/lib/formatPrice";
 import { StatTile } from "@/components/dashboard/StatTile";
@@ -16,6 +16,7 @@ export function FabricDashboard() {
   const brands = useBrands();
   const [brandId, setBrandId] = useState("");
   const { data, error, isLoading } = useSWR(["fabric-dashboard", brandId], () => getFabricDashboard(brandId || undefined));
+  const { data: settings } = useSWR("factory-settings", getFactorySettings);
 
   const tabs = [{ id: "", name: t("Whole factory") }, ...brands.map((b) => ({ id: b.id, name: b.name }))];
 
@@ -52,7 +53,7 @@ export function FabricDashboard() {
               <StatTile variant="flat" label={t("Pieces cut this month")} value={String(data.activity.monthPiecesCut)} sublabel={`${data.activity.monthCompleted} ${t("completed")}`} icon={PackageCheck} iconColor="indigo" />
               <StatTile variant="flat" label={t("Fabric consumed this month")} value={fmtM(data.activity.monthConsumed)} icon={Ruler} iconColor="violet" />
               <StatTile variant="flat" label={t("Fabric waste this month")} value={fmtM(data.activity.monthWaste)} icon={Trash2} iconColor="rose" />
-              <StatTile variant="flat" label={t("Low-stock fabrics")} value={String(data.lowStock.length)} sublabel={t("Under 50 m left")} icon={AlertTriangle} iconColor="rose" />
+              <StatTile variant="flat" label={t("Low-stock fabrics")} value={String(data.lowStock.length)} sublabel={`${t("Under")} ${fmtM(settings?.lowStockMeters ?? 50)} ${t("left")}`} icon={AlertTriangle} iconColor="rose" />
             </div>
             {data.lowStock.length ? (
               <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50/60 p-3 text-sm">

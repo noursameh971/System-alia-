@@ -4,9 +4,10 @@ import { useRef, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { CheckCircle2, Pencil, Upload } from "lucide-react";
+import { CheckCircle2, Download, Pencil, Upload } from "lucide-react";
 import {
   approveCuttingImportRows,
+  downloadCuttingReportTemplate,
   getCuttingImport,
   listCuttingImports,
   remapCuttingImport,
@@ -15,6 +16,7 @@ import {
   updateCuttingImportRow,
   type CuttingImport,
   type SheetField,
+  type SheetMapping,
 } from "@/lib/fabric";
 import { useLocale } from "@/context/LocaleContext";
 import { Badge } from "@/components/ui/Badge";
@@ -44,6 +46,8 @@ const FIELD_LABEL: Record<SheetField, string> = {
   L: "L",
   XL: "XL",
   XXL: "XXL",
+  size: "Size (orders)",
+  quantity: "Quantity (orders)",
   orderNumber: "Order number",
   notes: "Notes",
 };
@@ -68,7 +72,7 @@ export default function CuttingImportPage() {
       setJobId(created.id);
       void mutate(created, { revalidate: false });
       void refreshHistory();
-      if (!created.mapping) toast.warning(t("Columns couldn't be recognised automatically — map them below."));
+      if (created.mappings.length === 0) toast.warning(t("Columns couldn't be recognised automatically — map them below."));
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -79,14 +83,20 @@ export default function CuttingImportPage() {
   return (
     <div className="flex flex-col gap-6">
       <Panel
-        title="Import cutting workers' Excel sheets"
-        subtitle="Rows are checked and matched to rolls by their QR roll ID. Nothing changes in inventory until you approve rows — every row is listed, none is silently skipped."
+        title="Import daily cutting report"
+        subtitle="Upload the day's cutting report (front: bulk cuts, back: order cuts) or a worker's sheet. Rows are checked and matched to rolls by their QR roll ID. Nothing changes in inventory until you approve rows — or compare the report with what was scanned in Scan Reconciliation."
+        actions={
+          <Button size="sm" variant="outline" onClick={() => void downloadCuttingReportTemplate().catch((err) => toast.error(errorMessage(err)))}>
+            <Download className="size-3.5" />
+            {t("Download Excel template")}
+          </Button>
+        }
       >
         <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFile} />
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={() => inputRef.current?.click()} disabled={busy}>
             <Upload className="size-4" />
-            {busy ? t("Reading...") : t("Upload worker sheet")}
+            {busy ? t("Reading...") : t("Upload cutting report")}
           </Button>
           {history?.length ? (
             <Select wrapperClassName="w-72" value={jobId ?? ""} onChange={(e) => setJobId(e.target.value || null)} aria-label={t("Earlier imports")}>
@@ -100,7 +110,7 @@ export default function CuttingImportPage() {
           ) : null}
         </div>
         <p className="mt-3 text-xs text-slate-500">
-          {t("Recognised columns (Arabic or English): date, cutter, brand, type, model, fabric, color, roll ID, layers, issued / consumed / remaining (الفضلة) / waste metres, S M L XL XXL, order number, notes.")}
+          {t("Recognised columns (Arabic or English): date, cutter, brand, type, model, fabric, color, roll ID, layers, issued / consumed / remaining (الفضلة) / waste metres, S M L XL XXL, order number, size, quantity, notes.")}
         </p>
       </Panel>
 
@@ -111,12 +121,15 @@ export default function CuttingImportPage() {
 
 function ImportJob({ job, onChange, onRefreshHistory }: { job: CuttingImport; onChange: (job: CuttingImport) => void; onRefreshHistory: () => void }) {
   const { t } = useLocale();
-  const [mapping, setMapping] = useState(job.mapping ?? { sheet: job.sheetNames[0]!, headerRow: 0, columns: {} });
+  const mappingFor = (sheet: string): SheetMapping => job.mappings.find((m) => m.sheet === sheet) ?? { sheet, headerRow: 0, columns: {} };
+  const [mapping, setMapping] = useState<SheetMapping>(job.mappings[0] ?? mappingFor(job.sheetNames[0]!));
+  const sheetGrid = job.grids[mapping.sheet] ?? [];
   const [selected, setSelected] = useState<Set<string>>(new Set(job.rows.filter((r) => r.status === "ready").map((r) => r.id)));
   const [editing, setEditing] = useState<CuttingImport["rows"][number] | null>(null);
   const [busy, setBusy] = useState(false);
-  const shownFields = job.fields.filter((f) => mapping.columns[f] !== undefined);
-  const columnCount = Math.max(...job.grid.map((r) => r.length), 1);
+  // Every field any sheet uses, so front (S–XXL) and back (size + quantity) rows share one table.
+  const shownFields = job.fields.filter((f) => job.mappings.some((m) => m.columns[f] !== undefined) || job.rows.some((r) => r.data[f]));
+  const columnCount = Math.max(...sheetGrid.map((r) => r.length), 1);
 
   async function run<T>(fn: () => Promise<T>, success?: (result: T) => void) {
     setBusy(true);
@@ -144,11 +157,11 @@ function ImportJob({ job, onChange, onRefreshHistory }: { job: CuttingImport; on
           <Badge variant="neutral">{t("Skipped")}: {s.skipped}</Badge>
         </div>
 
-        <details className="mb-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4" open={!job.mapping}>
+        <details className="mb-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4" open={job.mappings.length === 0}>
           <summary className="cursor-pointer text-sm font-semibold">{t("Column mapping")}</summary>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
             <Field label="Sheet">
-              <Select value={mapping.sheet} onChange={(e) => setMapping({ ...mapping, sheet: e.target.value })}>
+              <Select value={mapping.sheet} onChange={(e) => setMapping(mappingFor(e.target.value))}>
                 {job.sheetNames.map((n) => (
                   <option key={n}>{n}</option>
                 ))}
@@ -171,7 +184,7 @@ function ImportJob({ job, onChange, onRefreshHistory }: { job: CuttingImport; on
                   <option value="">—</option>
                   {Array.from({ length: columnCount }, (_, c) => (
                     <option key={c} value={c}>
-                      {columnLetter(c)} {job.grid[mapping.headerRow]?.[c] ? `· ${job.grid[mapping.headerRow]![c]}` : ""}
+                      {columnLetter(c)} {sheetGrid[mapping.headerRow]?.[c] ? `· ${sheetGrid[mapping.headerRow]![c]}` : ""}
                     </option>
                   ))}
                 </Select>
@@ -179,7 +192,7 @@ function ImportJob({ job, onChange, onRefreshHistory }: { job: CuttingImport; on
             ))}
           </div>
           <Button className="mt-3" variant="outline" disabled={busy} onClick={() => void run(() => remapCuttingImport(job.id, mapping), (next) => (onChange(next), toast.success(t("Rows re-read"))))}>
-            {t("Re-read rows with this mapping")}
+            {t("Re-read this sheet's rows with this mapping")}
           </Button>
         </details>
 
@@ -218,7 +231,7 @@ function ImportJob({ job, onChange, onRefreshHistory }: { job: CuttingImport; on
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-8" />
-                <TableHead>{t("Row")}</TableHead>
+                <TableHead>{t("Sheet / row")}</TableHead>
                 <TableHead>{t("Status")}</TableHead>
                 {shownFields.map((f) => (
                   <TableHead key={f}>{t(FIELD_LABEL[f])}</TableHead>
@@ -247,7 +260,9 @@ function ImportJob({ job, onChange, onRefreshHistory }: { job: CuttingImport; on
                       />
                     ) : null}
                   </TableCell>
-                  <TableCell className="tabular-nums text-slate-500">{row.rowNumber}</TableCell>
+                  <TableCell className="text-xs whitespace-nowrap text-slate-500">
+                    {row.sheet} · <span className="tabular-nums">{row.rowNumber}</span>
+                  </TableCell>
                   <TableCell>
                     <Badge variant={STATUS_VARIANT[row.status]}>{t(row.status === "review" ? "Needs review" : row.status.charAt(0).toUpperCase() + row.status.slice(1))}</Badge>
                     {row.message ? <div className="mt-1 max-w-[16rem] text-xs text-slate-500">{row.message}</div> : null}

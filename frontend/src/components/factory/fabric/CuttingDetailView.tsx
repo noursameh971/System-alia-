@@ -277,7 +277,22 @@ function ReconcilePanel({ cutting, onDone }: { cutting: CuttingDetail; onDone: (
                   </TableCell>
                   <TableCell className="text-end font-medium tabular-nums">{fmtM(a.issuedLength)}</TableCell>
                   <TableCell>
-                    <Input className="h-8 w-24" inputMode="decimal" value={e.consumed} onChange={(ev) => update("consumed", ev.target.value)} />
+                    <div className="flex items-center gap-1">
+                      <Input className="h-8 w-24" inputMode="decimal" value={e.consumed} onChange={(ev) => update("consumed", ev.target.value)} />
+                      <button
+                        type="button"
+                        className="rounded-md border border-slate-200 px-1.5 py-1 text-[11px] whitespace-nowrap text-slate-600 hover:bg-slate-100"
+                        title={t("Roll fully used: consumed = issued − waste, nothing returned")}
+                        onClick={() =>
+                          setEntries((prev) => ({
+                            ...prev,
+                            [a.id]: { consumed: String((hundredths(a.issuedLength) - hundredths(prev[a.id]!.waste)) / 100), returned: "0", waste: prev[a.id]!.waste },
+                          }))
+                        }
+                      >
+                        {t("All used")}
+                      </button>
+                    </div>
                   </TableCell>
                   <TableCell>
                     <Input className="h-8 w-24" inputMode="decimal" value={e.returned} onChange={(ev) => update("returned", ev.target.value)} placeholder="0" />

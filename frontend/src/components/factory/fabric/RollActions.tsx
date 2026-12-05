@@ -118,6 +118,7 @@ function IssueDialog({ roll, onClose, onDone }: { roll: Roll; onClose: () => voi
   const { t } = useLocale();
   const { data: open } = useSWR("open-cutting", listOpenCutting);
   const [cuttingId, setCuttingId] = useState("");
+  const [mode, setMode] = useState<"full" | "partial">("full");
   const [meters, setMeters] = useState(String(roll.onHandLength));
   return (
     <ActionDialog
@@ -127,7 +128,7 @@ function IssueDialog({ roll, onClose, onDone }: { roll: Roll; onClose: () => voi
       submitLabel="Confirm issue"
       onSubmit={async () => {
         if (!cuttingId) throw new Error(t("Choose a cutting operation"));
-        await issueRollToCutting(cuttingId, roll.rollCode, Number(meters));
+        await issueRollToCutting(cuttingId, roll.rollCode, mode === "full" ? roll.onHandLength : Number(meters));
         toast.success(`${fmtM(meters)} ${t("issued")}`);
         onDone();
       }}
@@ -142,10 +143,36 @@ function IssueDialog({ roll, onClose, onDone }: { roll: Roll; onClose: () => voi
           ))}
         </Select>
       </Field>
-      <Field label="Metres issued">
-        <Input required inputMode="decimal" value={meters} onChange={(e) => setMeters(numeric(e.target.value))} />
-      </Field>
-      {Number(meters) > roll.onHandLength ? <p className="text-sm text-rose-600">{t("More than this roll holds — it will be refused.")}</p> : null}
+      <div className="flex rounded-lg border border-slate-200 bg-white p-1">
+        {(["full", "partial"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => setMode(m)}
+            className={`flex-1 rounded-md py-1.5 text-sm font-medium ${mode === m ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+          >
+            {t(m === "full" ? "Whole roll" : "Part of the roll")}
+          </button>
+        ))}
+      </div>
+      {mode === "full" ? (
+        <p className="text-sm text-slate-600">
+          {t("All")} {fmtM(roll.onHandLength)} {t("go to cutting. Whatever is left after cutting (الفضلة) is entered when the cut is reconciled and goes back on this same roll.")}
+        </p>
+      ) : (
+        <>
+          <Field label="Metres issued" hint="The rest stays on this roll in the store, under the same QR.">
+            <Input required inputMode="decimal" value={meters} onChange={(e) => setMeters(numeric(e.target.value))} />
+          </Field>
+          {Number(meters) > roll.onHandLength ? (
+            <p className="text-sm text-rose-600">{t("More than this roll holds — it will be refused.")}</p>
+          ) : Number(meters) > 0 ? (
+            <p className="text-sm text-slate-600">
+              {t("Stays on the roll")}: <strong className="tabular-nums">{fmtM(Math.round((roll.onHandLength - Number(meters)) * 100) / 100)}</strong>
+            </p>
+          ) : null}
+        </>
+      )}
       <Link href={`/factory/cutting/new?roll=${roll.rollCode}`} className="text-sm text-indigo-700 hover:underline">
         {t("Or start a new cutting operation with this roll →")}
       </Link>

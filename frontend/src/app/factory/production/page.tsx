@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ArrowRight } from "lucide-react";
 import { PRODUCTION_STAGES, listProduction, moveStage, type BatchLine, type Filters, type ProductionBatch, type ProductionStage } from "@/lib/fabric";
 import { useLocale } from "@/context/LocaleContext";
+import { formatPrice } from "@/lib/formatPrice";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -72,9 +73,15 @@ export default function ProductionPage() {
                     {batch.responsible ? ` · ${batch.responsible}` : ""}
                   </span>
                 </div>
-                <Link href={`/factory/cutting/${batch.cuttingId}`} className="text-xs text-indigo-700 hover:underline">
-                  {t("From")} {batch.cuttingCode} ({batch.cutDate})
-                </Link>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span className="text-slate-600" title={`${t("Fabric per piece")} ${formatPrice(batch.pricing.materialPerPiece)} + ${t("rate")} ${formatPrice(batch.pricing.manufacturingRate)} → +${batch.pricing.markupPercent}%`}>
+                    {t("Cost")} <strong className="tabular-nums">{formatPrice(batch.pricing.unitCost)}</strong> · {t("Brand price")}{" "}
+                    <strong className="tabular-nums text-indigo-700">{formatPrice(batch.pricing.unitPrice)}</strong> / {t("piece")}
+                  </span>
+                  <Link href={`/factory/cutting/${batch.cuttingId}`} className="text-indigo-700 hover:underline">
+                    {t("From")} {batch.cuttingCode} ({batch.cutDate})
+                  </Link>
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] text-sm">

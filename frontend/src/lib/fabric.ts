@@ -168,6 +168,7 @@ export interface InvoiceDetail {
 export interface CreateInvoiceInput {
   supplierId?: string;
   newSupplierName?: string;
+  newSupplierPhone?: string;
   invoiceNumber: string;
   invoiceDate: string;
   fabricType: string;
@@ -201,6 +202,7 @@ export interface InvoicePreview {
     invoiceDate: string | null;
     supplierName: string | null;
     supplierId: string | null;
+    supplierPhone: string | null;
     fabricType: string | null;
     color: string | null;
     pricePerUnit: number | null;
@@ -402,23 +404,37 @@ export const sendToProduction = (id: string, input: { responsible?: string; note
 // --- Worker sheet imports ----------------------------------------------------------
 export type SheetField =
   | "date" | "cutter" | "brand" | "productType" | "model" | "fabricType" | "color" | "rollCode" | "layers"
-  | "issued" | "consumed" | "returned" | "waste" | "S" | "M" | "L" | "XL" | "XXL" | "orderNumber" | "notes";
+  | "issued" | "consumed" | "returned" | "waste" | "S" | "M" | "L" | "XL" | "XXL" | "size" | "quantity" | "orderNumber" | "notes";
+export interface SheetMapping {
+  sheet: string;
+  headerRow: number;
+  columns: Partial<Record<SheetField, number>>;
+}
 export interface CuttingImport {
   id: string;
   status: "pending" | "completed";
   filename: string;
   sheetNames: string[];
-  mapping: { sheet: string; headerRow: number; columns: Partial<Record<SheetField, number>> } | null;
+  /** One per sheet whose columns were recognised (front = bulk cuts, back = orders). */
+  mappings: SheetMapping[];
   fields: SheetField[];
-  grid: string[][];
-  rows: { id: string; rowNumber: number; data: Partial<Record<SheetField, string>>; status: "ready" | "review" | "duplicate" | "invalid" | "imported" | "skipped"; message: string | null; cuttingId: string | null }[];
+  grids: Record<string, string[][]>;
+  rows: {
+    id: string;
+    rowNumber: number;
+    sheet: string;
+    data: Partial<Record<SheetField, string>>;
+    status: "ready" | "review" | "duplicate" | "invalid" | "imported" | "skipped";
+    message: string | null;
+    cuttingId: string | null;
+  }[];
   summary: { detected: number; ready: number; review: number; duplicate: number; invalid: number; imported: number; skipped: number };
 }
 export const listCuttingImports = () =>
   apiFetch<{ id: string; filename: string; status: string; createdAt: string; summary: CuttingImport["summary"] }[]>(`${BASE}/cutting-imports`);
 export const startCuttingImport = (file: File) => upload<CuttingImport>("/cutting-imports", file);
 export const getCuttingImport = (id: string) => apiFetch<CuttingImport>(`${BASE}/cutting-imports/${id}`);
-export const remapCuttingImport = (id: string, mapping: NonNullable<CuttingImport["mapping"]>) => post<CuttingImport>(`/cutting-imports/${id}/mapping`, mapping, "PUT");
+export const remapCuttingImport = (id: string, mapping: SheetMapping) => post<CuttingImport>(`/cutting-imports/${id}/mapping`, mapping, "PUT");
 export const updateCuttingImportRow = (id: string, rowId: string, data: Partial<Record<SheetField, string>>) => post<CuttingImport>(`/cutting-imports/${id}/rows/${rowId}`, { data }, "PUT");
 export const approveCuttingImportRows = (id: string, rowIds: string[]) =>
   post<{ results: { rowNumbers: number[]; cuttingCode?: string; error?: string }[]; job: CuttingImport }>(`/cutting-imports/${id}/approve`, { rowIds });
@@ -455,6 +471,8 @@ export interface ProductionBatch {
   status: string;
   totals: { cut: number; waiting: number; inProduction: number; qualityControl: number; rework: number; completed: number; rejected: number };
   lines: BatchLine[];
+  /** What a completed piece from this batch is costed and charged at, with today's settings. */
+  pricing: { materialPerPiece: number; manufacturingRate: number; unitCost: number; markupPercent: number; unitPrice: number };
 }
 export interface GarmentStockLine {
   id: string;
@@ -466,12 +484,33 @@ export interface GarmentStockLine {
   size: string;
   quantity: number;
   delivered: number;
+  unitCost: number;
+  unitPrice: number;
+  stockValue: number;
   updatedAt: string;
 }
 export const listProduction = (f?: Filters) => apiFetch<ProductionBatch[]>(`${BASE}/production${qs(f)}`);
 export const moveStage = (input: { lineId: string; fromStage: ProductionStage; toStage: ProductionStage; quantity: number; notes?: string }) => post("/production/move", input);
 export const listGarments = (f?: Filters) => apiFetch<GarmentStockLine[]>(`${BASE}/garments${qs(f)}`);
-export const deliverGarments = (stockId: string, quantity: number, notes?: string) => post("/garments/deliver", { stockId, quantity, notes });
+export const deliverGarments = (input: { stockId: string; quantity: number; unitPrice?: number; deliveryDate?: string; notes?: string }) =>
+  post<{ delivered: true; amount: number; charged: boolean }>("/garments/deliver", input);
+export interface Delivery {
+  id: string;
+  deliveredAt: string;
+  brandId: string;
+  brandName: string;
+  model: string;
+  fabricType: string;
+  color: string;
+  size: string;
+  quantity: number;
+  unitPrice: number | null;
+  amount: number | null;
+  charged: boolean;
+  notes: string | null;
+  deliveredBy: string;
+}
+export const listDeliveries = (f?: Filters) => apiFetch<Delivery[]>(`${BASE}/deliveries${qs(f)}`);
 export const adjustGarments = (stockId: string, delta: number, reason: string) => post("/garments/adjust", { stockId, delta, reason });
 
 // --- Brand accounts + expenses -------------------------------------------------------
@@ -587,3 +626,63 @@ export interface ReportData {
 export const listReports = () => apiFetch<ReportMeta[]>(`${BASE}/reports`);
 export const getReport = (key: string, f?: Filters) => apiFetch<ReportData>(`${BASE}/reports/${key}${qs(f)}`);
 export const downloadReport = (key: string, f?: Filters) => downloadFile(`/reports/${key}${qs(f)}${qs(f) ? "&" : "?"}format=xlsx`, `${key}.xlsx`);
+
+// --- Settings, pricing, finance, reconciliation, templates ------------------------------
+export interface FactorySettings {
+  markupPercent: number;
+  rateAbaya: number;
+  rateCasual: number;
+  rateDefault: number;
+  includeWasteInCost: boolean;
+  autoChargeOnDelivery: boolean;
+  lowStockMeters: number;
+  varianceToleranceMeters: number;
+  labelFactoryName: string;
+  updatedAt: string;
+}
+export const getFactorySettings = () => apiFetch<FactorySettings>(`${BASE}/settings`);
+export const updateFactorySettings = (input: Omit<FactorySettings, "updatedAt">) => post<FactorySettings>("/settings", input, "PUT");
+
+export interface FactoryFinance {
+  period: {
+    cashIn: number;
+    cashOut: number;
+    netCash: number;
+    supplierInvoiced: number;
+    supplierPaid: number;
+    expenses: number;
+    brandCharged: number;
+    brandReceived: number;
+    brandCredits: number;
+    fabricConsumedCost: number;
+    operatingResult: number;
+  };
+  balances: { payables: number; receivables: number; fabricStockValue: number; fabricOnFloorValue: number; garmentStockCost: number; garmentStockPrice: number };
+  expensesByCategory: { category: string; total: number }[];
+  monthly: { month: string; cashIn: number; cashOut: number; net: number; charged: number; purchases: number }[];
+  ledger: { date: string; kind: string; party: string; reference: string | null; cashIn: number; cashOut: number; accrual: number; notes: string | null }[];
+}
+export const getFactoryFinance = (f?: Filters) => apiFetch<FactoryFinance>(`${BASE}/finance${qs(f)}`);
+
+export type ReconciliationStatus = "ok" | "variance" | "not_scanned" | "not_in_report" | "open" | "no_roll_id";
+export interface ScanReconciliation {
+  date: string;
+  toleranceMeters: number;
+  reportRowCount: number;
+  rowsWithoutRoll: number;
+  summary: { rolls: number; ok: number; variance: number; notScanned: number; notInReport: number; open: number; pieceMismatches: number };
+  rolls: {
+    rollCode: string;
+    status: ReconciliationStatus;
+    report: { issued: number; consumed: number; returned: number; waste: number; models: string; rows: number } | null;
+    scanned: { issued: number; consumed: number | null; returned: number | null; waste: number | null; cuts: string; models: string } | null;
+    difference: { issued: number; consumed: number; returned: number; waste: number };
+    onHandNow: number;
+  }[];
+  pieces: { model: string; color: string; report: number; scanned: number; difference: number }[];
+}
+export const getScanReconciliation = (date: string, jobId?: string) =>
+  apiFetch<ScanReconciliation>(`${BASE}/reconciliation?date=${date}${jobId ? `&jobId=${jobId}` : ""}`);
+
+export const downloadInvoiceTemplate = () => downloadFile("/templates/invoice", "purchase-invoice-template.xlsx");
+export const downloadCuttingReportTemplate = () => downloadFile("/templates/cutting-report", "daily-cutting-report-template.xlsx");

@@ -1,49 +1,21 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import Link from "next/link";
 import useSWR from "swr";
 import { Printer } from "lucide-react";
-import { getRollsForLabels } from "@/lib/fabric";
+import { getFactorySettings, getRollsForLabels } from "@/lib/fabric";
 import { useLocale } from "@/context/LocaleContext";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Field, Loading, LoadError, Panel } from "./shared";
+import { Loading, LoadError, Panel } from "./shared";
 import { RollLabel } from "./RollLabels";
-
-const FACTORY_NAME_KEY = "factory-label-name";
-const DEFAULT_FACTORY_NAME = "Factory";
-const nameListeners = new Set<() => void>();
-
-function readSavedName(): string {
-  try {
-    return localStorage.getItem(FACTORY_NAME_KEY) || DEFAULT_FACTORY_NAME;
-  } catch {
-    // Private mode / blocked storage: keep the default.
-    return DEFAULT_FACTORY_NAME;
-  }
-}
-
-function saveName(value: string) {
-  try {
-    localStorage.setItem(FACTORY_NAME_KEY, value);
-  } catch {
-    // Not critical — the name just won't be remembered.
-  }
-  nameListeners.forEach((listener) => listener());
-}
-
-function subscribeName(listener: () => void) {
-  nameListeners.add(listener);
-  return () => nameListeners.delete(listener);
-}
 
 /** A sheet of QR labels for an invoice's rolls or a hand-picked set. Reprinting produces the identical label — same roll ID, same QR. */
 export function RollLabelSheet({ invoiceId, rollIds }: { invoiceId?: string; rollIds?: string[] }) {
   const { t } = useLocale();
   const { data, error, isLoading } = useSWR(["roll-labels", invoiceId, rollIds?.join(",")], () => getRollsForLabels({ invoiceId, rollIds }));
-  const factoryName = useSyncExternalStore(subscribeName, readSavedName, () => DEFAULT_FACTORY_NAME);
-  const rename = saveName;
+  const { data: settings } = useSWR("factory-settings", getFactorySettings);
+  const factoryName = settings?.labelFactoryName ?? "Factory";
 
   return (
     <Panel
@@ -56,11 +28,12 @@ export function RollLabelSheet({ invoiceId, rollIds }: { invoiceId?: string; rol
         </Button>
       }
     >
-      <div className="mb-4 max-w-xs print:hidden">
-        <Field label="Factory name on labels">
-          <Input value={factoryName} onChange={(e) => rename(e.target.value)} />
-        </Field>
-      </div>
+      <p className="mb-4 text-xs text-slate-500 print:hidden">
+        {t("Factory name on labels")}: <strong>{factoryName}</strong> —{" "}
+        <Link href="/factory/settings" className="text-indigo-700 hover:underline">
+          {t("change in Factory Settings")}
+        </Link>
+      </p>
       {isLoading ? (
         <Loading />
       ) : error ? (
