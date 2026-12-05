@@ -5,7 +5,15 @@ import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { ArrowRight } from "lucide-react";
-import { PRODUCTION_STAGES, listProduction, moveStage, type BatchLine, type Filters, type ProductionBatch, type ProductionStage } from "@/lib/fabric";
+import {
+  PRODUCTION_STAGES,
+  listProduction,
+  moveStage,
+  type BatchLine,
+  type Filters,
+  type ProductionBatch,
+  type ProductionStage,
+} from "@/lib/fabric";
 import { useLocale } from "@/context/LocaleContext";
 import { formatPrice } from "@/lib/formatPrice";
 import { Badge } from "@/components/ui/Badge";
@@ -13,8 +21,23 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { BATCH_STATUS_LABEL, Field, FilterBar, Loading, LoadError, Panel, errorMessage } from "@/components/factory/fabric/shared";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  BATCH_STATUS_LABEL,
+  Field,
+  FilterBar,
+  Loading,
+  LoadError,
+  Panel,
+  errorMessage,
+} from "@/components/factory/fabric/shared";
 
 const STAGE_LABEL: Record<ProductionStage, string> = {
   waiting: "Waiting",
@@ -44,41 +67,82 @@ const NEXT_STAGE: Partial<Record<ProductionStage, ProductionStage>> = {
 export default function ProductionPage() {
   const { t } = useLocale();
   const [filters, setFilters] = useState<Filters>({});
-  const { data, error, isLoading, mutate } = useSWR(["fabric-production", filters], () => listProduction(filters));
-  const [moving, setMoving] = useState<{ batch: ProductionBatch; line: BatchLine; from: ProductionStage } | null>(null);
+  const { data, error, isLoading, mutate } = useSWR(
+    ["fabric-production", filters],
+    () => listProduction(filters),
+  );
+  const [moving, setMoving] = useState<{
+    batch: ProductionBatch;
+    line: BatchLine;
+    from: ProductionStage;
+  } | null>(null);
 
   return (
-    <Panel
-      title="Production"
-      subtitle="Cut pieces move through stages per color and size. Each piece is in exactly one stage, so nothing is counted twice; completed pieces go straight into the brand's finished goods."
-    >
-      <FilterBar value={filters} onChange={setFilters} show={["date", "brand"]} />
+    <Panel title="Production">
+      <FilterBar
+        value={filters}
+        onChange={setFilters}
+        show={["date", "brand"]}
+      />
       {isLoading ? (
         <Loading />
       ) : error ? (
         <LoadError error={error} />
       ) : !data?.length ? (
-        <EmptyState title={t("No production batches")} description={t("Reconcile a cutting operation, then send it to production from its page.")} />
+        <EmptyState
+          title={t("No production batches")}
+          description={t(
+            "Reconcile a cutting operation, then send it to production from its page.",
+          )}
+        />
       ) : (
         <div className="flex flex-col gap-4">
           {data.map((batch) => (
-            <div key={batch.id} className="rounded-xl border border-slate-200 p-4">
+            <div
+              key={batch.id}
+              className="rounded-xl border border-slate-200 p-4"
+            >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-semibold">{batch.code}</span>
+                  <span className="font-mono text-sm font-semibold">
+                    {batch.code}
+                  </span>
                   <Badge variant="brand">{batch.brandName}</Badge>
-                  <Badge variant={batch.status === "completed" ? "success" : batch.status === "rejected" ? "danger" : "info"}>{t(BATCH_STATUS_LABEL[batch.status] ?? batch.status)}</Badge>
+                  <Badge
+                    variant={
+                      batch.status === "completed"
+                        ? "success"
+                        : batch.status === "rejected"
+                          ? "danger"
+                          : "info"
+                    }
+                  >
+                    {t(BATCH_STATUS_LABEL[batch.status] ?? batch.status)}
+                  </Badge>
                   <span className="text-sm text-slate-600">
                     {batch.model} · {batch.fabricType}
                     {batch.responsible ? ` · ${batch.responsible}` : ""}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <span className="text-slate-600" title={`${t("Fabric per piece")} ${formatPrice(batch.pricing.materialPerPiece)} + ${t("rate")} ${formatPrice(batch.pricing.manufacturingRate)} → +${batch.pricing.markupPercent}%`}>
-                    {t("Cost")} <strong className="tabular-nums">{formatPrice(batch.pricing.unitCost)}</strong> · {t("Brand price")}{" "}
-                    <strong className="tabular-nums text-indigo-700">{formatPrice(batch.pricing.unitPrice)}</strong> / {t("piece")}
+                  <span
+                    className="text-slate-600"
+                    title={`${t("Fabric per piece")} ${formatPrice(batch.pricing.materialPerPiece)} + ${t("rate")} ${formatPrice(batch.pricing.manufacturingRate)} → +${batch.pricing.markupPercent}%`}
+                  >
+                    {t("Cost")}{" "}
+                    <strong className="tabular-nums">
+                      {formatPrice(batch.pricing.unitCost)}
+                    </strong>{" "}
+                    · {t("Brand price")}{" "}
+                    <strong className="tabular-nums text-indigo-700">
+                      {formatPrice(batch.pricing.unitPrice)}
+                    </strong>{" "}
+                    / {t("piece")}
                   </span>
-                  <Link href={`/factory/cutting/${batch.cuttingId}`} className="text-indigo-700 hover:underline">
+                  <Link
+                    href={`/factory/cutting/${batch.cuttingId}`}
+                    className="text-indigo-700 hover:underline"
+                  >
                     {t("From")} {batch.cuttingCode} ({batch.cutDate})
                   </Link>
                 </div>
@@ -102,7 +166,9 @@ export default function ProductionPage() {
                         <td className="py-1.5 font-medium">
                           {line.color} / {line.size}
                         </td>
-                        <td className="py-1.5 text-center tabular-nums">{line.cutQuantity}</td>
+                        <td className="py-1.5 text-center tabular-nums">
+                          {line.cutQuantity}
+                        </td>
                         {PRODUCTION_STAGES.map((stage) => {
                           const count = line[STAGE_KEY[stage]] as number;
                           const movable = count > 0 && stage !== "completed";
@@ -111,14 +177,20 @@ export default function ProductionPage() {
                               {movable ? (
                                 <button
                                   type="button"
-                                  onClick={() => setMoving({ batch, line, from: stage })}
+                                  onClick={() =>
+                                    setMoving({ batch, line, from: stage })
+                                  }
                                   className="rounded-md bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 tabular-nums hover:bg-indigo-100"
                                   title={t("Move pieces")}
                                 >
                                   {count}
                                 </button>
                               ) : (
-                                <span className={`tabular-nums ${stage === "completed" && count ? "font-semibold text-emerald-700" : "text-slate-400"}`}>{count}</span>
+                                <span
+                                  className={`tabular-nums ${stage === "completed" && count ? "font-semibold text-emerald-700" : "text-slate-400"}`}
+                                >
+                                  {count}
+                                </span>
                               )}
                             </td>
                           );
@@ -127,13 +199,27 @@ export default function ProductionPage() {
                     ))}
                     <tr className="border-t border-slate-200 font-semibold">
                       <td className="py-1.5">{t("Total")}</td>
-                      <td className="py-1.5 text-center tabular-nums">{batch.totals.cut}</td>
-                      <td className="py-1.5 text-center tabular-nums">{batch.totals.waiting}</td>
-                      <td className="py-1.5 text-center tabular-nums">{batch.totals.inProduction}</td>
-                      <td className="py-1.5 text-center tabular-nums">{batch.totals.qualityControl}</td>
-                      <td className="py-1.5 text-center tabular-nums">{batch.totals.rework}</td>
-                      <td className="py-1.5 text-center text-emerald-700 tabular-nums">{batch.totals.completed}</td>
-                      <td className="py-1.5 text-center text-rose-700 tabular-nums">{batch.totals.rejected}</td>
+                      <td className="py-1.5 text-center tabular-nums">
+                        {batch.totals.cut}
+                      </td>
+                      <td className="py-1.5 text-center tabular-nums">
+                        {batch.totals.waiting}
+                      </td>
+                      <td className="py-1.5 text-center tabular-nums">
+                        {batch.totals.inProduction}
+                      </td>
+                      <td className="py-1.5 text-center tabular-nums">
+                        {batch.totals.qualityControl}
+                      </td>
+                      <td className="py-1.5 text-center tabular-nums">
+                        {batch.totals.rework}
+                      </td>
+                      <td className="py-1.5 text-center text-emerald-700 tabular-nums">
+                        {batch.totals.completed}
+                      </td>
+                      <td className="py-1.5 text-center text-rose-700 tabular-nums">
+                        {batch.totals.rejected}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -142,15 +228,34 @@ export default function ProductionPage() {
           ))}
         </div>
       )}
-      {moving ? <MoveDialog {...moving} onClose={() => setMoving(null)} onDone={() => void mutate()} /> : null}
+      {moving ? (
+        <MoveDialog
+          {...moving}
+          onClose={() => setMoving(null)}
+          onDone={() => void mutate()}
+        />
+      ) : null}
     </Panel>
   );
 }
 
-function MoveDialog({ line, from, onClose, onDone }: { batch: ProductionBatch; line: BatchLine; from: ProductionStage; onClose: () => void; onDone: () => void }) {
+function MoveDialog({
+  line,
+  from,
+  onClose,
+  onDone,
+}: {
+  batch: ProductionBatch;
+  line: BatchLine;
+  from: ProductionStage;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const { t } = useLocale();
   const available = line[STAGE_KEY[from]] as number;
-  const [to, setTo] = useState<ProductionStage>(NEXT_STAGE[from] ?? "in_production");
+  const [to, setTo] = useState<ProductionStage>(
+    NEXT_STAGE[from] ?? "in_production",
+  );
   const [quantity, setQuantity] = useState(String(available));
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -167,11 +272,20 @@ function MoveDialog({ line, from, onClose, onDone }: { batch: ProductionBatch; l
         </DialogHeader>
         <div className="flex items-end gap-2">
           <Field label="Quantity" className="w-24">
-            <Input inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value.replace(/[^0-9]/g, ""))} />
+            <Input
+              inputMode="numeric"
+              value={quantity}
+              onChange={(e) =>
+                setQuantity(e.target.value.replace(/[^0-9]/g, ""))
+              }
+            />
           </Field>
           <ArrowRight className="mb-2.5 size-4 text-slate-400" />
           <Field label="Move to" className="flex-1">
-            <Select value={to} onChange={(e) => setTo(e.target.value as ProductionStage)}>
+            <Select
+              value={to}
+              onChange={(e) => setTo(e.target.value as ProductionStage)}
+            >
               {PRODUCTION_STAGES.filter((s) => s !== from).map((s) => (
                 <option key={s} value={s}>
                   {t(STAGE_LABEL[s])}
@@ -180,7 +294,13 @@ function MoveDialog({ line, from, onClose, onDone }: { batch: ProductionBatch; l
             </Select>
           </Field>
         </div>
-        {to === "completed" ? <p className="text-xs text-emerald-700">{t("Completed pieces are added to this brand's finished goods. This step is final.")}</p> : null}
+        {to === "completed" ? (
+          <p className="text-xs text-emerald-700">
+            {t(
+              "Completed pieces are added to this brand's finished goods. This step is final.",
+            )}
+          </p>
+        ) : null}
         <Field label="Notes">
           <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
@@ -189,11 +309,19 @@ function MoveDialog({ line, from, onClose, onDone }: { batch: ProductionBatch; l
             {t("Cancel")}
           </Button>
           <Button
-            disabled={saving || !Number(quantity) || Number(quantity) > available}
+            disabled={
+              saving || !Number(quantity) || Number(quantity) > available
+            }
             onClick={async () => {
               setSaving(true);
               try {
-                await moveStage({ lineId: line.id, fromStage: from, toStage: to, quantity: Number(quantity), notes: notes || undefined });
+                await moveStage({
+                  lineId: line.id,
+                  fromStage: from,
+                  toStage: to,
+                  quantity: Number(quantity),
+                  notes: notes || undefined,
+                });
                 toast.success(t("Pieces moved"));
                 onDone();
                 onClose();

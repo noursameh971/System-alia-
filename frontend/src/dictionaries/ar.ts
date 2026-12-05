@@ -1814,4 +1814,11 @@ export const ar: Record<string, string> = {
   "labels": "ملصقات",
   "Scan a roll": "مسح ثوب",
   "Barcode gun, phone camera or typed roll ID. Scanning only looks — nothing changes until you choose an action.": "مسدس الباركود أو كاميرا الموبايل أو كتابة رقم الثوب. المسح للعرض فقط — لا يتغير شيء حتى تختار إجراءً.",
+  "Pieces delivered": "القطع المسلّمة",
+  "Total billed": "إجمالي الفواتير",
+  "Balance due": "الرصيد المستحق",
+  "Details": "التفاصيل",
+  "Margin": "الهامش",
+  "More figures": "أرقام إضافية",
+  "Scan or type a roll ID (ROLL-000123)": "امسح أو اكتب رقم الثوب (ROLL-000123)",
 };

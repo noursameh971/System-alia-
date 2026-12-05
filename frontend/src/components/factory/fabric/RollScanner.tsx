@@ -122,46 +122,86 @@ export function RollScanner({
     setManual("");
   }
 
+  const toggleCamera = () =>
+    cameraOn ? stopCamera() : (setCameraError(null), setCameraOn(true));
+  const video = cameraOn ? (
+    <div className="relative overflow-hidden rounded-xl bg-black">
+      <video
+        ref={videoRef}
+        className="aspect-[4/3] max-h-[50vh] w-full object-cover"
+        playsInline
+        muted
+      />
+      <div className="pointer-events-none absolute inset-8 rounded-xl border-2 border-white/70" />
+    </div>
+  ) : null;
+
+  if (variant === "inline") {
+    // One slim bar: scan box, Open, camera toggle. The camera view and the scanned roll open below it.
+    return (
+      <div className="flex flex-col gap-3">
+        <form
+          onSubmit={submit}
+          className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white/90 p-2 shadow-sm"
+        >
+          <div className="relative flex-1">
+            <ScanLine className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              autoFocus
+              value={manual}
+              onChange={(e) => setManual(e.target.value)}
+              placeholder={t("Scan or type a roll ID (ROLL-000123)")}
+              className="h-10 ps-9 font-mono"
+              autoCapitalize="characters"
+              autoComplete="off"
+              aria-label={t("Roll ID")}
+            />
+          </div>
+          <Button type="submit" className="h-10" disabled={!manual.trim()}>
+            {t("Open")}
+          </Button>
+          {supported ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="size-10"
+              onClick={toggleCamera}
+              aria-label={cameraOn ? t("Stop camera") : t("Scan with camera")}
+              title={cameraOn ? t("Stop camera") : t("Scan with camera")}
+            >
+              {cameraOn ? (
+                <CameraOff className="size-4" />
+              ) : (
+                <Camera className="size-4" />
+              )}
+            </Button>
+          ) : null}
+        </form>
+        {cameraError ? (
+          <p className="text-sm text-rose-600">{cameraError}</p>
+        ) : null}
+        {video}
+        {rollRef ? (
+          <RollDetailView key={scanKey} rollRef={rollRef} compact />
+        ) : null}
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={
-        variant === "page"
-          ? "mx-auto flex w-full max-w-4xl flex-col gap-6"
-          : "flex flex-col gap-4"
-      }
-    >
-      <Panel
-        title={variant === "page" ? "QR Scanner" : "Scan a roll"}
-        subtitle={
-          variant === "page"
-            ? "Scan a roll's label to see where it came from and everything that happened to it. Scanning only looks — nothing changes until you choose an action."
-            : "Barcode gun, phone camera or typed roll ID. Scanning only looks — nothing changes until you choose an action."
-        }
-      >
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+      <Panel title="QR Scanner">
         <div className="flex flex-col gap-4">
           {supported ? (
             <div className="flex flex-col gap-3">
-              {cameraOn ? (
-                <div className="relative overflow-hidden rounded-xl bg-black">
-                  <video
-                    ref={videoRef}
-                    className="aspect-[4/3] w-full object-cover"
-                    playsInline
-                    muted
-                  />
-                  <div className="pointer-events-none absolute inset-8 rounded-xl border-2 border-white/70" />
-                </div>
-              ) : null}
+              {video}
               <Button
                 type="button"
                 size="default"
                 className="h-12 text-base"
                 variant={cameraOn ? "outline" : "default"}
-                onClick={() =>
-                  cameraOn
-                    ? stopCamera()
-                    : (setCameraError(null), setCameraOn(true))
-                }
+                onClick={toggleCamera}
               >
                 {cameraOn ? (
                   <CameraOff className="size-5" />

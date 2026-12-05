@@ -105,7 +105,6 @@ export default function FabricInventoryPage() {
 
       <Panel
         title="Fabric Inventory"
-        subtitle="One shared raw-material store for the whole factory. Every roll keeps its own identity and history."
         actions={
           <Link
             href={

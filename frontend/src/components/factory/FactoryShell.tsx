@@ -22,8 +22,16 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 type Label = { en: string; ar: string };
 /** A link inside a section. `match` lists every route prefix that belongs to it (its own href is always included). */
-type Tab = Label & { href: string; match?: string[]; pills?: (Label & { href: string; match?: string[] })[] };
-type Section = Label & { href: string; icon: ComponentType<{ className?: string }>; tabs: Tab[] };
+type Tab = Label & {
+  href: string;
+  match?: string[];
+  pills?: (Label & { href: string; match?: string[] })[];
+};
+type Section = Label & {
+  href: string;
+  icon: ComponentType<{ className?: string }>;
+  tabs: Tab[];
+};
 
 /**
  * The Factory workspace's six sections. Every existing page still exists at
@@ -31,7 +39,13 @@ type Section = Label & { href: string; icon: ComponentType<{ className?: string 
  * its pages as sub-tabs above the content.
  */
 const SECTIONS: Section[] = [
-  { en: "Dashboard", ar: "لوحة التحكم", href: "/factory", icon: LayoutDashboard, tabs: [] },
+  {
+    en: "Dashboard",
+    ar: "لوحة التحكم",
+    href: "/factory",
+    icon: LayoutDashboard,
+    tabs: [],
+  },
   {
     en: "Fabrics & QR",
     ar: "الأقمشة والـ QR",
@@ -39,8 +53,18 @@ const SECTIONS: Section[] = [
     icon: Layers,
     tabs: [
       // The scanner and the supplier accounts keep their own URLs but live inside these two tabs.
-      { en: "Rolls & QR", ar: "الأثواب والباركود", href: "/factory/rolls", match: ["/factory/scanner"] },
-      { en: "Invoices & Suppliers", ar: "الفواتير والموردون", href: "/factory/invoices", match: ["/factory/suppliers"] },
+      {
+        en: "Rolls & QR",
+        ar: "الأثواب والباركود",
+        href: "/factory/rolls",
+        match: ["/factory/scanner"],
+      },
+      {
+        en: "Invoices & Suppliers",
+        ar: "الفواتير والموردون",
+        href: "/factory/invoices",
+        match: ["/factory/suppliers"],
+      },
     ],
   },
   {
@@ -50,8 +74,16 @@ const SECTIONS: Section[] = [
     icon: Scissors,
     tabs: [
       // Cutting entries, the daily report and the report import/upload all live under /factory/cutting/*.
-      { en: "Cutting & Daily Reports", ar: "القص والتقارير", href: "/factory/cutting" },
-      { en: "Scan Reconciliation", ar: "مطابقة المسح", href: "/factory/reconciliation" },
+      {
+        en: "Cutting & Daily Reports",
+        ar: "القص والتقارير",
+        href: "/factory/cutting",
+      },
+      {
+        en: "Scan Reconciliation",
+        ar: "مطابقة المسح",
+        href: "/factory/reconciliation",
+      },
     ],
   },
   {
@@ -60,9 +92,26 @@ const SECTIONS: Section[] = [
     href: "/factory/finished-goods",
     icon: Handshake,
     tabs: [
-      { en: "Brand Accounts — Noori & Alia", ar: "حسابات البراندات", href: "/factory/finished-goods", match: ["/factory/brands"] },
-      { en: "Finished Goods", ar: "المنتجات التامة", href: "/factory/garments" },
-      { en: "Production Batches", ar: "الإنتاج", href: "/factory/production" },
+      {
+        en: "Brand Accounts — Noori & Alia",
+        ar: "حسابات البراندات",
+        href: "/factory/finished-goods",
+        match: ["/factory/brands"],
+      },
+      {
+        en: "Production & Finished Goods",
+        ar: "الإنتاج والمنتجات التامة",
+        href: "/factory/production",
+        match: ["/factory/garments"],
+        pills: [
+          { en: "Production", ar: "الإنتاج", href: "/factory/production" },
+          {
+            en: "Finished goods",
+            ar: "المنتجات التامة",
+            href: "/factory/garments",
+          },
+        ],
+      },
     ],
   },
   {
@@ -71,18 +120,38 @@ const SECTIONS: Section[] = [
     href: "/factory/finance",
     icon: Wallet,
     tabs: [
-      { en: "Financial Overview", ar: "النظرة المالية", href: "/factory/finance" },
-      { en: "Expenses & Supplier Payments", ar: "المصروفات والمدفوعات", href: "/factory/accounting" },
+      {
+        en: "Financial Overview",
+        ar: "النظرة المالية",
+        href: "/factory/finance",
+      },
+      {
+        en: "Expenses & Supplier Payments",
+        ar: "المصروفات والمدفوعات",
+        href: "/factory/accounting",
+      },
       { en: "Reports", ar: "التقارير", href: "/factory/fabric-reports" },
     ],
   },
-  { en: "Settings", ar: "الإعدادات", href: "/factory/settings", icon: Settings, tabs: [] },
+  {
+    en: "Settings",
+    ar: "الإعدادات",
+    href: "/factory/settings",
+    icon: Settings,
+    tabs: [],
+  },
 ];
 
-const covers = (pathname: string, prefix: string) => (prefix === "/factory" ? pathname === "/factory" : pathname === prefix || pathname.startsWith(`${prefix}/`));
+const covers = (pathname: string, prefix: string) =>
+  prefix === "/factory"
+    ? pathname === "/factory"
+    : pathname === prefix || pathname.startsWith(`${prefix}/`);
 
 /** Longest matching prefix wins, so /factory/cutting/import is "Import", not "Cutting Operations". */
-function bestMatch<T extends { href: string; match?: string[] }>(items: T[], pathname: string): T | undefined {
+function bestMatch<T extends { href: string; match?: string[] }>(
+  items: T[],
+  pathname: string,
+): T | undefined {
   let best: T | undefined;
   let bestLength = -1;
   for (const item of items) {
@@ -99,16 +168,37 @@ function bestMatch<T extends { href: string; match?: string[] }>(items: T[], pat
 /** The section and sub-tab a URL belongs to. Pages outside the six sections (e.g. the legacy BOM screens) highlight nothing. */
 function locate(pathname: string): { section?: Section; tab?: Tab } {
   if (pathname === "/factory") return { section: SECTIONS[0] };
-  const entries: { section: Section; tab?: Tab; href: string; match?: string[] }[] = SECTIONS.flatMap((section) => [{ section, href: section.href }, ...section.tabs.map((tab) => ({ section, tab, href: tab.href, match: tab.match }))]);
+  const entries: {
+    section: Section;
+    tab?: Tab;
+    href: string;
+    match?: string[];
+  }[] = SECTIONS.flatMap((section) => [
+    { section, href: section.href },
+    ...section.tabs.map((tab) => ({
+      section,
+      tab,
+      href: tab.href,
+      match: tab.match,
+    })),
+  ]);
   const hit = bestMatch(entries, pathname);
   if (!hit) return {};
-  return { section: hit.section, tab: hit.tab ?? hit.section.tabs.find((tab) => tab.href === hit.section.href) };
+  return {
+    section: hit.section,
+    tab:
+      hit.tab ?? hit.section.tabs.find((tab) => tab.href === hit.section.href),
+  };
 }
 
 function LanguageToggle() {
   const { locale, setLocale, t } = useLocale();
   return (
-    <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-medium" role="group" aria-label={t("Language")}>
+    <div
+      className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-medium"
+      role="group"
+      aria-label={t("Language")}
+    >
       {(
         [
           { value: "en", label: "English" },
@@ -138,7 +228,9 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         <span className="flex size-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
           <Factory className="size-4" />
         </span>
-        <p className="text-sm leading-tight font-semibold text-slate-900">{t("Factory & Manufacturing")}</p>
+        <p className="text-sm leading-tight font-semibold text-slate-900">
+          {t("Factory & Manufacturing")}
+        </p>
       </div>
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3">
         {SECTIONS.map((section) => {
@@ -151,7 +243,9 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
               className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                active ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                active
+                  ? "bg-indigo-50 text-indigo-700"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               }`}
             >
               <Icon className="size-4 shrink-0" />
@@ -192,7 +286,9 @@ function SectionTabs({ section, tab }: { section: Section; tab?: Tab }) {
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
-                active ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
+                active
+                  ? "border-indigo-600 text-indigo-700"
+                  : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
               }`}
             >
               {name(item)}
@@ -233,7 +329,8 @@ export function FactoryShell({ children }: { children: ReactNode }) {
   const isAdmin = role === "admin";
 
   useEffect(() => {
-    if (!isSessionLoading && role && !isAdmin) router.replace(landingPathFor(role, brandCode));
+    if (!isSessionLoading && role && !isAdmin)
+      router.replace(landingPathFor(role, brandCode));
   }, [isSessionLoading, isAdmin, role, brandCode, router]);
 
   if (isSessionLoading || !isAdmin) {
@@ -245,7 +342,11 @@ export function FactoryShell({ children }: { children: ReactNode }) {
   }
 
   const { section, tab } = locate(pathname);
-  const currentLabel = section ? (locale === "ar" ? section.ar : section.en) : t("Factory & Manufacturing");
+  const currentLabel = section
+    ? locale === "ar"
+      ? section.ar
+      : section.en
+    : t("Factory & Manufacturing");
 
   return (
     <div className="flex min-h-screen bg-slate-50 print:block print:bg-white">
@@ -255,20 +356,31 @@ export function FactoryShell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur md:hidden print:hidden">
-          <button type="button" onClick={() => setDrawerOpen(true)} className="rounded-lg p-1.5 text-slate-700 hover:bg-slate-100" aria-label={t("Menu")}>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="rounded-lg p-1.5 text-slate-700 hover:bg-slate-100"
+            aria-label={t("Menu")}
+          >
             <Menu className="size-5" />
           </button>
-          <p className="truncate text-sm font-semibold text-slate-900">{currentLabel}</p>
+          <p className="truncate text-sm font-semibold text-slate-900">
+            {currentLabel}
+          </p>
         </header>
         <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0">
-          {section?.tabs.length ? <SectionTabs section={section} tab={tab} /> : null}
+          {section?.tabs.length ? (
+            <SectionTabs section={section} tab={tab} />
+          ) : null}
           {children}
         </main>
       </div>
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <SheetContent side="start" className="max-w-[17rem] gap-0 p-0">
-          <SheetTitle className="sr-only">{t("Factory & Manufacturing")}</SheetTitle>
+          <SheetTitle className="sr-only">
+            {t("Factory & Manufacturing")}
+          </SheetTitle>
           <SidebarNav onNavigate={() => setDrawerOpen(false)} />
         </SheetContent>
       </Sheet>

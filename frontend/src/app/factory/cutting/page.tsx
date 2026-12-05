@@ -37,10 +37,7 @@ export default function CuttingListPage() {
   return (
     <>
       <CuttingToolbar />
-      <Panel
-        title="Cutting Operations"
-        subtitle="Bulk cuts (قصات الكميات) and individual order cuts (قص الأوردرات). Each one draws fabric from specific rolls and belongs to one brand."
-      >
+      <Panel title="Cutting Operations">
         <FilterBar
           value={filters}
           onChange={setFilters}

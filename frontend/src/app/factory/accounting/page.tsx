@@ -4,16 +4,48 @@ import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
-import { EXPENSE_CATEGORIES, createExpense, deleteExpense, deleteSupplierPayment, listExpenses, listSupplierPayments, type ExpenseCategory, type Filters } from "@/lib/fabric";
+import {
+  EXPENSE_CATEGORIES,
+  createExpense,
+  deleteExpense,
+  deleteSupplierPayment,
+  listExpenses,
+  listSupplierPayments,
+  type ExpenseCategory,
+  type Filters,
+} from "@/lib/fabric";
 import { useLocale } from "@/context/LocaleContext";
 import { formatPrice } from "@/lib/formatPrice";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Field, FilterBar, Loading, LoadError, Panel, errorMessage, todayCairo, useBrands, useSuppliers } from "@/components/factory/fabric/shared";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Field,
+  FilterBar,
+  Loading,
+  LoadError,
+  Panel,
+  errorMessage,
+  todayCairo,
+  useBrands,
+  useSuppliers,
+} from "@/components/factory/fabric/shared";
 import { PaymentDialog } from "@/components/factory/fabric/PaymentDialog";
 
 const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
@@ -28,21 +60,39 @@ const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
 export default function FactoryAccountingPage() {
   const { t } = useLocale();
   const [filters, setFilters] = useState<Filters>({});
-  const { data: expenses, error, isLoading, mutate: refreshExpenses } = useSWR(["factory-expenses", filters], () => listExpenses(filters));
-  const { data: payments, mutate: refreshPayments } = useSWR(["supplier-payments", filters], () => listSupplierPayments({ from: filters.from, to: filters.to, supplierId: filters.supplierId }));
+  const {
+    data: expenses,
+    error,
+    isLoading,
+    mutate: refreshExpenses,
+  } = useSWR(["factory-expenses", filters], () => listExpenses(filters));
+  const { data: payments, mutate: refreshPayments } = useSWR(
+    ["supplier-payments", filters],
+    () =>
+      listSupplierPayments({
+        from: filters.from,
+        to: filters.to,
+        supplierId: filters.supplierId,
+      }),
+  );
   const { suppliers, refreshSuppliers } = useSuppliers();
   const [addingExpense, setAddingExpense] = useState(false);
   const [paySupplierId, setPaySupplierId] = useState("");
   const paying = suppliers.find((s) => s.id === paySupplierId);
 
-  const sum = (values: number[]) => Math.round(values.reduce((s, v) => s + v * 100, 0)) / 100;
-  const byCategory = EXPENSE_CATEGORIES.map((c) => ({ category: c, total: sum((expenses ?? []).filter((e) => e.category === c).map((e) => e.amount)) }));
+  const sum = (values: number[]) =>
+    Math.round(values.reduce((s, v) => s + v * 100, 0)) / 100;
+  const byCategory = EXPENSE_CATEGORIES.map((c) => ({
+    category: c,
+    total: sum(
+      (expenses ?? []).filter((e) => e.category === c).map((e) => e.amount),
+    ),
+  }));
 
   return (
     <div className="flex flex-col gap-6">
       <Panel
         title="Factory expenses"
-        subtitle="Labor, cutting, manufacturing, transport, packaging and other running costs. Book an expense to a brand (or a specific cut) to include it in that brand's manufacturing cost."
         actions={
           <Button size="sm" onClick={() => setAddingExpense(true)}>
             <Plus className="size-3.5" />
@@ -50,12 +100,23 @@ export default function FactoryAccountingPage() {
           </Button>
         }
       >
-        <FilterBar value={filters} onChange={setFilters} show={["date", "brand", "supplier"]} />
+        <FilterBar
+          value={filters}
+          onChange={setFilters}
+          show={["date", "brand", "supplier"]}
+        />
         <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {byCategory.map((c) => (
-            <div key={c.category} className="rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2">
-              <p className="text-xs text-slate-500">{t(CATEGORY_LABEL[c.category])}</p>
-              <p className="font-semibold tabular-nums">{formatPrice(c.total)}</p>
+            <div
+              key={c.category}
+              className="rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2"
+            >
+              <p className="text-xs text-slate-500">
+                {t(CATEGORY_LABEL[c.category])}
+              </p>
+              <p className="font-semibold tabular-nums">
+                {formatPrice(c.total)}
+              </p>
             </div>
           ))}
         </div>
@@ -64,7 +125,9 @@ export default function FactoryAccountingPage() {
         ) : error ? (
           <LoadError error={error} />
         ) : !expenses?.length ? (
-          <p className="text-sm text-slate-500">{t("No expenses recorded for this period.")}</p>
+          <p className="text-sm text-slate-500">
+            {t("No expenses recorded for this period.")}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <Table>
@@ -86,10 +149,20 @@ export default function FactoryAccountingPage() {
                     <TableCell>
                       <Badge>{t(CATEGORY_LABEL[e.category])}</Badge>
                     </TableCell>
-                    <TableCell className="text-sm">{e.brandName ? `${e.brandName}${e.cuttingCode ? ` · ${e.cuttingCode}` : ""}` : t("Factory overhead")}</TableCell>
-                    <TableCell className="text-sm text-slate-600">{e.description}</TableCell>
-                    <TableCell className="text-end tabular-nums">{formatPrice(e.amount)}</TableCell>
-                    <TableCell className="text-sm text-slate-500">{e.createdByName}</TableCell>
+                    <TableCell className="text-sm">
+                      {e.brandName
+                        ? `${e.brandName}${e.cuttingCode ? ` · ${e.cuttingCode}` : ""}`
+                        : t("Factory overhead")}
+                    </TableCell>
+                    <TableCell className="text-sm text-slate-600">
+                      {e.description}
+                    </TableCell>
+                    <TableCell className="text-end tabular-nums">
+                      {formatPrice(e.amount)}
+                    </TableCell>
+                    <TableCell className="text-sm text-slate-500">
+                      {e.createdByName}
+                    </TableCell>
                     <TableCell>
                       <Button
                         size="icon"
@@ -119,7 +192,12 @@ export default function FactoryAccountingPage() {
       <Panel
         title="Supplier payments"
         actions={
-          <Select wrapperClassName="w-60" value={paySupplierId} onChange={(e) => setPaySupplierId(e.target.value)} aria-label={t("Pay a supplier")}>
+          <Select
+            wrapperClassName="w-60"
+            value={paySupplierId}
+            onChange={(e) => setPaySupplierId(e.target.value)}
+            aria-label={t("Pay a supplier")}
+          >
             <option value="">{t("Pay a supplier...")}</option>
             {suppliers.map((s) => (
               <option key={s.id} value={s.id}>
@@ -130,7 +208,9 @@ export default function FactoryAccountingPage() {
         }
       >
         {!payments?.length ? (
-          <p className="text-sm text-slate-500">{t("No supplier payments for this period.")}</p>
+          <p className="text-sm text-slate-500">
+            {t("No supplier payments for this period.")}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <Table>
@@ -152,8 +232,12 @@ export default function FactoryAccountingPage() {
                     <TableCell>{p.supplierName}</TableCell>
                     <TableCell>{p.invoiceNumber ?? "—"}</TableCell>
                     <TableCell>{p.method ?? "—"}</TableCell>
-                    <TableCell className="text-end tabular-nums">{formatPrice(p.amount)}</TableCell>
-                    <TableCell className="text-sm text-slate-500">{p.createdByName}</TableCell>
+                    <TableCell className="text-end tabular-nums">
+                      {formatPrice(p.amount)}
+                    </TableCell>
+                    <TableCell className="text-sm text-slate-500">
+                      {p.createdByName}
+                    </TableCell>
                     <TableCell>
                       <Button
                         size="icon"
@@ -181,7 +265,12 @@ export default function FactoryAccountingPage() {
         )}
       </Panel>
 
-      {addingExpense ? <ExpenseDialog onClose={() => setAddingExpense(false)} onSaved={() => void refreshExpenses()} /> : null}
+      {addingExpense ? (
+        <ExpenseDialog
+          onClose={() => setAddingExpense(false)}
+          onSaved={() => void refreshExpenses()}
+        />
+      ) : null}
       {paying ? (
         <PaymentDialog
           supplier={paying}
@@ -196,16 +285,34 @@ export default function FactoryAccountingPage() {
   );
 }
 
-function ExpenseDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+function ExpenseDialog({
+  onClose,
+  onSaved,
+}: {
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const { t } = useLocale();
   const brands = useBrands();
-  const [form, setForm] = useState({ category: "labor" as ExpenseCategory, amount: "", expenseDate: todayCairo(), brandId: "", description: "" });
+  const [form, setForm] = useState({
+    category: "labor" as ExpenseCategory,
+    amount: "",
+    expenseDate: todayCairo(),
+    brandId: "",
+    description: "",
+  });
   const [saving, setSaving] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
     try {
-      await createExpense({ category: form.category, amount: Number(form.amount), expenseDate: form.expenseDate, brandId: form.brandId || null, description: form.description || undefined });
+      await createExpense({
+        category: form.category,
+        amount: Number(form.amount),
+        expenseDate: form.expenseDate,
+        brandId: form.brandId || null,
+        description: form.description || undefined,
+      });
       toast.success(t("Expense saved"));
       onSaved();
       onClose();
@@ -224,7 +331,15 @@ function ExpenseDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
         <form onSubmit={submit} className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Category">
-              <Select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as ExpenseCategory }))}>
+              <Select
+                value={form.category}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    category: e.target.value as ExpenseCategory,
+                  }))
+                }
+              >
                 {EXPENSE_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
                     {t(CATEGORY_LABEL[c])}
@@ -233,15 +348,37 @@ function ExpenseDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
               </Select>
             </Field>
             <Field label="Amount (EGP)">
-              <Input required inputMode="decimal" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value.replace(/[^0-9.]/g, "") }))} />
+              <Input
+                required
+                inputMode="decimal"
+                value={form.amount}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    amount: e.target.value.replace(/[^0-9.]/g, ""),
+                  }))
+                }
+              />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Date">
-              <Input required type="date" value={form.expenseDate} onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))} />
+              <Input
+                required
+                type="date"
+                value={form.expenseDate}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, expenseDate: e.target.value }))
+                }
+              />
             </Field>
             <Field label="Charge to">
-              <Select value={form.brandId} onChange={(e) => setForm((f) => ({ ...f, brandId: e.target.value }))}>
+              <Select
+                value={form.brandId}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, brandId: e.target.value }))
+                }
+              >
                 <option value="">{t("Factory overhead (no brand)")}</option>
                 {brands.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -252,10 +389,20 @@ function ExpenseDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
             </Field>
           </div>
           <Field label="Description">
-            <Input value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+            <Input
+              value={form.description}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, description: e.target.value }))
+              }
+            />
           </Field>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={saving}
+            >
               {t("Cancel")}
             </Button>
             <Button type="submit" disabled={saving || !Number(form.amount)}>

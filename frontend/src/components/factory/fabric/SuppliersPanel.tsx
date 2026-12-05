@@ -73,7 +73,6 @@ export function SuppliersPanel({
   return (
     <Panel
       title="Fabric Suppliers"
-      subtitle="Each trader has an independent account: purchases, payments and what's still owed."
       actions={
         hideAddButton ? undefined : (
           <Button size="sm" onClick={() => setEditing("new")}>

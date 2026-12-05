@@ -62,10 +62,7 @@ export default function InvoicesPage() {
           {t("Add supplier")}
         </Button>
       </div>
-      <Panel
-        title="Purchase Invoices"
-        subtitle="Fabric bought from traders. Saving an invoice registers every roll on it with its own QR identity."
-      >
+      <Panel title="Purchase Invoices">
         <FilterBar
           value={filters}
           onChange={setFilters}
