@@ -1812,4 +1812,6 @@ export const ar: Record<string, string> = {
   "Part of the roll": "جزء من التوب",
   "Print label": "طباعة الملصق",
   "labels": "ملصقات",
+  "Scan a roll": "مسح ثوب",
+  "Barcode gun, phone camera or typed roll ID. Scanning only looks — nothing changes until you choose an action.": "مسدس الباركود أو كاميرا الموبايل أو كتابة رقم الثوب. المسح للعرض فقط — لا يتغير شيء حتى تختار إجراءً.",
 };

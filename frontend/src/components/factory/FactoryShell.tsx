@@ -38,10 +38,9 @@ const SECTIONS: Section[] = [
     href: "/factory/rolls",
     icon: Layers,
     tabs: [
-      { en: "Fabric Inventory", ar: "مخزون القماش", href: "/factory/rolls" },
-      { en: "Purchase Invoices & Excel Import", ar: "فواتير الشراء", href: "/factory/invoices" },
-      { en: "QR Scanner", ar: "ماسح QR", href: "/factory/scanner" },
-      { en: "Suppliers", ar: "الموردون", href: "/factory/suppliers" },
+      // The scanner and the supplier accounts keep their own URLs but live inside these two tabs.
+      { en: "Rolls & QR", ar: "الأثواب والباركود", href: "/factory/rolls", match: ["/factory/scanner"] },
+      { en: "Invoices & Suppliers", ar: "الفواتير والموردون", href: "/factory/invoices", match: ["/factory/suppliers"] },
     ],
   },
   {
