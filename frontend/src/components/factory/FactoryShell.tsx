@@ -47,20 +47,12 @@ const SECTIONS: Section[] = [
   {
     en: "Cutting & Reconciliation",
     ar: "القص والمطابقة",
-    href: "/factory/reconciliation",
+    href: "/factory/cutting",
     icon: Scissors,
     tabs: [
-      { en: "Scan vs. Cutting Reconciliation", ar: "مطابقة المسح", href: "/factory/reconciliation" },
-      { en: "Import Cutting Report", ar: "استيراد تقرير القص", href: "/factory/cutting/import" },
-      {
-        en: "Cutting Operations & Daily Log",
-        ar: "عمليات وسجل القص",
-        href: "/factory/cutting",
-        pills: [
-          { en: "Cutting operations", ar: "عمليات القص", href: "/factory/cutting" },
-          { en: "Daily cutting log", ar: "سجل القص اليومي", href: "/factory/cutting/daily" },
-        ],
-      },
+      // Cutting entries, the daily report and the report import/upload all live under /factory/cutting/*.
+      { en: "Cutting & Daily Reports", ar: "القص والتقارير", href: "/factory/cutting" },
+      { en: "Scan Reconciliation", ar: "مطابقة المسح", href: "/factory/reconciliation" },
     ],
   },
   {
