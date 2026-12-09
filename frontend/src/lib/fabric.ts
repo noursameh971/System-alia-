@@ -388,6 +388,14 @@ export interface DailyCuttingReport {
   };
 }
 export const listCutting = (f?: Filters) => apiFetch<CuttingSummary[]>(`${BASE}/cutting${qs(f)}`);
+export interface BrandDesign {
+  id: string;
+  name: string;
+  patternNumber: string | null;
+  source: "product" | "factory";
+}
+export const listBrandDesigns = (brandId: string) => apiFetch<BrandDesign[]>(`${BASE}/designs?brandId=${encodeURIComponent(brandId)}`);
+export const createBrandDesign = (input: { brandId: string; name: string; patternNumber?: string }) => post<BrandDesign>("/designs", input);
 export const listOpenCutting = () => apiFetch<{ id: string; code: string; model: string; brandName: string; cutDate: string; kind: string }[]>(`${BASE}/cutting/open`);
 export const getCutting = (id: string) => apiFetch<CuttingDetail>(`${BASE}/cutting/${id}`);
 export const getDailyCutting = (date: string, brandId?: string) => apiFetch<DailyCuttingReport>(`${BASE}/cutting/daily${qs({ brandId })}${brandId ? "&" : "?"}date=${date}`);

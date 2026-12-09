@@ -24,6 +24,7 @@ import {
   todayCairo,
   useBrands,
 } from "./shared";
+import { DesignPicker, RollOptions, useAvailableRolls } from "./Pickers";
 import {
   SizeGrid,
   emptyColorRow,
@@ -78,6 +79,7 @@ export function CuttingForm({
     quantity: string;
   }>({ color: "", size: "M", quantity: "1" });
   const [saving, setSaving] = useState(false);
+  const availableRolls = useAvailableRolls();
   const set = (key: keyof typeof header, value: string) =>
     setHeader((h) => ({ ...h, [key]: value }));
 
@@ -239,11 +241,12 @@ export function CuttingForm({
               />
             </Field>
           ) : null}
-          <Field label="Model">
-            <Input
+          <Field label="Model / design">
+            <DesignPicker
               required
+              brandId={header.brandId}
               value={header.model}
-              onChange={(e) => set("model", e.target.value)}
+              onChange={(value) => set("model", value)}
             />
           </Field>
           <Field label="Fabric type">
@@ -295,23 +298,28 @@ export function CuttingForm({
       </Panel>
 
       <Panel title="Fabric rolls issued">
+        <RollOptions id="cutting-roll-options" />
         <div className="flex flex-col gap-2">
           {rolls.map((line, index) => (
             <div
               key={index}
-              className="grid grid-cols-1 items-start gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1fr_9rem_1fr_auto]"
+              className="grid grid-cols-1 items-start gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1fr_14rem_1fr_auto]"
             >
               <Input
                 className="font-mono"
-                placeholder={t("Roll ID or scan")}
+                list="cutting-roll-options"
+                autoComplete="off"
+                placeholder={t("Roll ID, fabric or colour")}
                 value={line.code}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const value = e.target.value;
                   setRolls((ls) =>
-                    ls.map((l, i) =>
-                      i === index ? { ...l, code: e.target.value } : l,
-                    ),
-                  )
-                }
+                    ls.map((l, i) => (i === index ? { ...l, code: value } : l)),
+                  );
+                  // Picked from the list (no scanner): load it straight away.
+                  if (availableRolls.some((r) => r.rollCode === value))
+                    void lookup(index, value);
+                }}
                 onBlur={(e) => void lookup(index, e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
@@ -320,23 +328,42 @@ export function CuttingForm({
                   }
                 }}
               />
-              <Input
-                inputMode="decimal"
-                placeholder={t("Metres")}
-                value={line.meters}
-                onChange={(e) =>
-                  setRolls((ls) =>
-                    ls.map((l, i) =>
-                      i === index
-                        ? {
-                            ...l,
-                            meters: e.target.value.replace(/[^0-9.]/g, ""),
-                          }
-                        : l,
-                    ),
-                  )
-                }
-              />
+              <div className="flex gap-1.5">
+                <Input
+                  inputMode="decimal"
+                  placeholder={t("Metres")}
+                  value={line.meters}
+                  onChange={(e) =>
+                    setRolls((ls) =>
+                      ls.map((l, i) =>
+                        i === index
+                          ? {
+                              ...l,
+                              meters: e.target.value.replace(/[^0-9.]/g, ""),
+                            }
+                          : l,
+                      ),
+                    )
+                  }
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 shrink-0 px-2 text-xs"
+                  disabled={!line.roll}
+                  onClick={() =>
+                    setRolls((ls) =>
+                      ls.map((l, i) =>
+                        i === index && l.roll
+                          ? { ...l, meters: String(l.roll.onHandLength) }
+                          : l,
+                      ),
+                    )
+                  }
+                >
+                  {t("Whole roll")}
+                </Button>
+              </div>
               <div className="text-sm">
                 {line.error ? (
                   <span className="text-rose-600">{line.error}</span>

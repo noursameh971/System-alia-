@@ -19,6 +19,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { StatTile } from "@/components/dashboard/StatTile";
+import {
+  StockTakeSummary,
+  normalizeSearch,
+} from "@/components/factory/fabric/StockTakeSummary";
 import { RollScanner } from "@/components/factory/fabric/RollScanner";
 import { RollPrintButton } from "@/components/factory/fabric/RollPrintButton";
 import {
@@ -45,10 +49,11 @@ export default function FabricInventoryPage() {
   );
 
   const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (data ?? []).filter(
-      (r) =>
-        !q ||
+    // Every word must match somewhere (roll, invoice, fabric, colour, supplier, location), Arabic spelling variants folded.
+    const words = normalizeSearch(search).split(" ").filter(Boolean);
+    return (data ?? []).filter((r) => {
+      if (!words.length) return true;
+      const haystack = normalizeSearch(
         [
           r.rollCode,
           r.invoiceNumber,
@@ -56,11 +61,10 @@ export default function FabricInventoryPage() {
           r.color ?? "",
           r.supplierName,
           r.location,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(q),
-    );
+        ].join(" "),
+      );
+      return words.every((w) => haystack.includes(w));
+    });
   }, [data, search]);
 
   // Aggregates are for reading only — every roll stays its own record below.
@@ -129,10 +133,13 @@ export default function FabricInventoryPage() {
         />
         <Input
           className="mb-4 max-w-sm"
-          placeholder={t("Search roll ID, invoice, fabric, location...")}
+          placeholder={t("Search fabric, colour, roll ID… e.g. كريب")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        {search.trim() || filters.fabric || filters.color ? (
+          <StockTakeSummary rolls={rows} />
+        ) : null}
         {isLoading ? (
           <Loading />
         ) : error ? (

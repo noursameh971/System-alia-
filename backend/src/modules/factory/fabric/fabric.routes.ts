@@ -21,6 +21,7 @@ import {
   listBrandTransactions,
   listFactoryExpenses,
 } from "./accounts.service.js";
+import { createBrandDesign, listBrandDesigns } from "./designs.service.js";
 import {
   cancelCuttingOperation,
   createCuttingOperation,
@@ -237,6 +238,21 @@ const cuttingSchema = z.object({
   sizes: z.array(sizeLine).max(500),
   rolls: z.array(rollIssue).min(1, "Add at least one roll").max(100),
 });
+// --- Brand designs (model picker on cutting) ---------------------------------
+fabricRouter.get(
+  "/designs",
+  ok(async (req) => {
+    const brandId = z.string().uuid().safeParse(req.query.brandId);
+    if (!brandId.success) throw ApiError.badRequest("brandId is required");
+    return listBrandDesigns(brandId.data);
+  }),
+);
+fabricRouter.post(
+  "/designs",
+  validateBody(z.object({ brandId: z.string().uuid(), name: z.string().trim().min(1).max(200), patternNumber: optionalText(50) })),
+  ok((req) => createBrandDesign(req.body, actor(req)), 201),
+);
+
 fabricRouter.get("/cutting", ok((req) => listCuttingOperations(filters(req))));
 fabricRouter.get("/cutting/open", ok(() => listOpenCuttingOperations()));
 fabricRouter.get(

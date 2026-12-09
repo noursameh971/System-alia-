@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Panel } from "./shared";
 import { RollDetailView } from "./RollDetailView";
+import { RollOptions, useAvailableRolls } from "./Pickers";
 
 // The browser's built-in QR reader (Chrome/Edge on Android, desktop Chrome; not iOS Safari yet).
 interface DetectedBarcode {
@@ -116,6 +117,15 @@ export function RollScanner({
 
   useEffect(() => stopCamera, [stopCamera]);
 
+  const availableRolls = useAvailableRolls();
+  const typeOrPick = (value: string) => {
+    // Picking a roll from the list (no scanner) opens it at once.
+    if (availableRolls.some((r) => r.rollCode === value)) {
+      open(value);
+      setManual("");
+    } else setManual(value);
+  };
+
   function submit(e: FormEvent) {
     e.preventDefault();
     open(manual);
@@ -149,8 +159,9 @@ export function RollScanner({
             <Input
               autoFocus
               value={manual}
-              onChange={(e) => setManual(e.target.value)}
-              placeholder={t("Scan or type a roll ID (ROLL-000123)")}
+              onChange={(e) => typeOrPick(e.target.value)}
+              list="scanner-roll-options"
+              placeholder={t("Scan, or type a roll ID, fabric or colour")}
               className="h-10 ps-9 font-mono"
               autoCapitalize="characters"
               autoComplete="off"
@@ -178,6 +189,7 @@ export function RollScanner({
             </Button>
           ) : null}
         </form>
+        <RollOptions id="scanner-roll-options" />
         {cameraError ? (
           <p className="text-sm text-rose-600">{cameraError}</p>
         ) : null}
@@ -228,7 +240,8 @@ export function RollScanner({
               <Input
                 autoFocus
                 value={manual}
-                onChange={(e) => setManual(e.target.value)}
+                onChange={(e) => typeOrPick(e.target.value)}
+                list="scanner-roll-options"
                 placeholder={t(
                   "Roll ID, e.g. ROLL-000123 (or scan with a USB scanner)",
                 )}
@@ -245,6 +258,7 @@ export function RollScanner({
               {t("Open")}
             </Button>
           </form>
+          <RollOptions id="scanner-roll-options" />
         </div>
       </Panel>
 
