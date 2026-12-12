@@ -1832,4 +1832,10 @@ export const ar: Record<string, string> = {
   "fabrics": "أقمشة",
   "rolls": "أثواب",
   "Search fabric, colour, roll ID… e.g. كريب": "ابحث بالقماش أو اللون أو رقم الثوب… مثال: كريب",
+  "Model no.": "رقم الموديل",
+  "Fabric %": "نسبة القماش %",
+  "Remove model": "حذف الموديل",
+  "Add another model": "إضافة موديل آخر",
+  "Every model needs a name": "كل موديل يحتاج اسماً",
+  "Name or model number": "الاسم أو رقم الموديل",
 };

@@ -125,20 +125,31 @@ export default function ProductionPage() {
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <span
-                    className="text-slate-600"
-                    title={`${t("Fabric per piece")} ${formatPrice(batch.pricing.materialPerPiece)} + ${t("rate")} ${formatPrice(batch.pricing.manufacturingRate)} → +${batch.pricing.markupPercent}%`}
-                  >
-                    {t("Cost")}{" "}
-                    <strong className="tabular-nums">
-                      {formatPrice(batch.pricing.unitCost)}
-                    </strong>{" "}
-                    · {t("Brand price")}{" "}
-                    <strong className="tabular-nums text-indigo-700">
-                      {formatPrice(batch.pricing.unitPrice)}
-                    </strong>{" "}
-                    / {t("piece")}
-                  </span>
+                  {(batch.modelPricing.length
+                    ? batch.modelPricing
+                    : [{ model: "", fabricShare: null, pricing: batch.pricing }]
+                  ).map((entry) => (
+                    <span
+                      key={entry.model || "all"}
+                      className="text-slate-600"
+                      title={`${t("Fabric per piece")} ${formatPrice(entry.pricing.materialPerPiece)} + ${t("rate")} ${formatPrice(entry.pricing.manufacturingRate)} → +${entry.pricing.markupPercent}%`}
+                    >
+                      {entry.model ? (
+                        <span className="font-medium text-slate-800">
+                          {entry.model}:{" "}
+                        </span>
+                      ) : null}
+                      {t("Cost")}{" "}
+                      <strong className="tabular-nums">
+                        {formatPrice(entry.pricing.unitCost)}
+                      </strong>{" "}
+                      · {t("Brand price")}{" "}
+                      <strong className="tabular-nums text-indigo-700">
+                        {formatPrice(entry.pricing.unitPrice)}
+                      </strong>{" "}
+                      / {t("piece")}
+                    </span>
+                  ))}
                   <Link
                     href={`/factory/cutting/${batch.cuttingId}`}
                     className="text-indigo-700 hover:underline"
@@ -164,7 +175,12 @@ export default function ProductionPage() {
                     {batch.lines.map((line) => (
                       <tr key={line.id} className="border-t border-slate-100">
                         <td className="py-1.5 font-medium">
-                          {line.color} / {line.size}
+                          {batch.modelPricing.length ? (
+                            <span className="text-slate-500">
+                              {line.model} ·{" "}
+                            </span>
+                          ) : null}
+                          {line.model} · {line.color} / {line.size}
                         </td>
                         <td className="py-1.5 text-center tabular-nums">
                           {line.cutQuantity}

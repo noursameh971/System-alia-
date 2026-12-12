@@ -37,12 +37,17 @@ type Cut = DailyCuttingReport["bulk"][number];
 
 /** One bulk cut as a box, like the paper form's قصة boxes. */
 function CutBox({ cut, index }: { cut: Cut; index: number }) {
-  const colors = [...new Set(cut.sizes.map((s) => s.color))];
+  // One row per colour — per model and colour when the cut has several models.
+  const multi = new Set(cut.sizes.map((s) => s.model)).size > 1;
+  const rowKey = (s: { model: string; color: string }) =>
+    multi ? `${s.model} — ${s.color}` : s.color;
+  const colors = [...new Set(cut.sizes.map(rowKey))];
   const qty = (color: string, size: string) =>
-    cut.sizes.find((s) => s.color === color && s.size === size)?.quantity ?? 0;
+    cut.sizes.find((s) => rowKey(s) === color && s.size === size)?.quantity ??
+    0;
   const colorTotal = (color: string) =>
     cut.sizes
-      .filter((s) => s.color === color)
+      .filter((s) => rowKey(s) === color)
       .reduce((sum, s) => sum + s.quantity, 0);
   const meters = cut.status === "reconciled" ? cut.consumed : cut.issued;
   return (

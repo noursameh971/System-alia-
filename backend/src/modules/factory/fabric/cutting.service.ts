@@ -4,6 +4,7 @@ import {
   brands,
   cuttingOperations,
   cuttingRollAllocations,
+  cuttingModels,
   cuttingSizeQuantities,
   fabricRolls,
   garmentProductionBatches,
@@ -17,6 +18,8 @@ import { nextCode } from "./purchasing.service.js";
 import { applyRollChange, lockRoll, type Tx } from "./rollLedger.js";
 
 export interface SizeLineInput {
+  /** Which of the cut's models; omitted = the cut's first model. */
+  model?: string | null;
   color: string;
   size: GarmentSize;
   quantity: number;
@@ -36,6 +39,8 @@ export interface CreateCuttingInput {
   brandId: string;
   productType?: "abaya" | "casual" | null;
   model: string;
+  /** Several models in one cut. Omitted = one model, `model`. */
+  models?: CuttingModelInput[];
   fabricType?: string | null;
   fabricColor?: string | null;
   layers?: number | null;
@@ -45,6 +50,50 @@ export interface CreateCuttingInput {
   notes?: string | null;
   sizes: SizeLineInput[];
   rolls: RollIssueInput[];
+}
+
+export interface CuttingModelInput {
+  model: string;
+  modelCode?: string | null;
+  /** % of the cut's fabric cost; give it for every model (summing to 100) or for none. */
+  fabricShare?: number | null;
+}
+
+/** Normalises a cut's model list and checks it: unique names, and fabric shares on all models summing to 100, or on none. */
+function normaliseModels(models: CuttingModelInput[] | undefined, fallback: string): Required<CuttingModelInput>[] {
+  const list = (models?.length ? models : [{ model: fallback }]).map((m) => ({
+    model: m.model.trim(),
+    modelCode: m.modelCode?.trim() || null,
+    fabricShare: m.fabricShare ?? null,
+  }));
+  const seen = new Set<string>();
+  for (const m of list) {
+    if (!m.model) throw ApiError.badRequest("Every model needs a name");
+    const key = m.model.toLowerCase();
+    if (seen.has(key)) throw ApiError.badRequest(`${m.model} is listed twice`);
+    seen.add(key);
+  }
+  const withShare = list.filter((m) => m.fabricShare !== null);
+  if (list.length === 1) list[0]!.fabricShare = null;
+  else if (withShare.length > 0) {
+    if (withShare.length !== list.length) throw ApiError.badRequest("Give a fabric share for every model, or leave all of them blank");
+    const total = list.reduce((sum, m) => sum + Math.round(m.fabricShare! * 100), 0);
+    if (total !== 10000) throw ApiError.badRequest("Fabric shares must add up to 100%");
+  }
+  return list;
+}
+
+/** The label stored on the cut itself (used in lists and reports): "Top + Bottom". */
+const modelLabel = (models: { model: string }[]) => models.map((m) => m.model).join(" + ").slice(0, 150);
+
+/** Fills in each size line's model (default: the first) and refuses lines for a model that isn't in the cut. */
+function assignModels(sizes: SizeLineInput[], models: { model: string }[]): (SizeLineInput & { model: string })[] {
+  const byKey = new Map(models.map((m) => [m.model.toLowerCase(), m.model]));
+  return sizes.map((line) => {
+    const model = line.model?.trim() ? byKey.get(line.model.trim().toLowerCase()) : models[0]!.model;
+    if (!model) throw ApiError.badRequest(`${line.model} is not one of this cut's models`);
+    return { ...line, model };
+  });
 }
 
 async function resolveRollId(tx: Tx, input: { rollId?: string; rollCode?: string }): Promise<string> {
@@ -114,15 +163,17 @@ function validateSizes(sizes: SizeLineInput[]) {
   for (const line of sizes) {
     if (!line.color.trim()) throw ApiError.badRequest("Every size row needs a colour");
     if (!Number.isInteger(line.quantity) || line.quantity < 0) throw ApiError.badRequest("Piece counts must be whole numbers, 0 or more");
-    const key = `${line.color.trim().toLowerCase()}|${line.size}`;
-    if (seen.has(key)) throw ApiError.badRequest(`${line.color} / ${line.size} is listed twice`);
+    const key = `${(line.model ?? "").trim().toLowerCase()}|${line.color.trim().toLowerCase()}|${line.size}`;
+    if (seen.has(key)) throw ApiError.badRequest(`${line.model ? `${line.model} ` : ""}${line.color} / ${line.size} is listed twice`);
     seen.add(key);
   }
 }
 
 /** Creates a cutting operation and issues its rolls, all-or-nothing. */
 export async function createCuttingOperation(input: CreateCuttingInput, actorUserId: string) {
-  validateSizes(input.sizes);
+  const models = normaliseModels(input.models, input.model);
+  const sizes = assignModels(input.sizes, models);
+  validateSizes(sizes);
   if (input.rolls.length === 0) throw ApiError.badRequest("A cutting operation needs at least one fabric roll");
   if (input.kind === "order" && !input.orderNumber?.trim()) throw ApiError.badRequest("Order cutting needs an order number");
 
@@ -154,7 +205,7 @@ export async function createCuttingOperation(input: CreateCuttingInput, actorUse
         cutterName: input.cutterName?.trim() || null,
         brandId: input.brandId,
         productType: input.productType ?? null,
-        model: input.model.trim(),
+        model: modelLabel(models),
         fabricType: input.fabricType?.trim() || firstRoll!.fabricType,
         fabricColor: input.fabricColor?.trim() || firstRoll!.color,
         layers: input.layers ?? null,
@@ -169,10 +220,19 @@ export async function createCuttingOperation(input: CreateCuttingInput, actorUse
 
     for (const roll of input.rolls) await issueRoll(tx, cutting!, roll, actorUserId);
 
-    const sizeRows = input.sizes.filter((line) => line.quantity > 0);
+    await tx.insert(cuttingModels).values(
+      models.map((m, index) => ({
+        cuttingId: cutting!.id,
+        model: m.model,
+        modelCode: m.modelCode,
+        fabricShare: m.fabricShare === null ? null : m.fabricShare.toFixed(2),
+        sortOrder: index,
+      })),
+    );
+    const sizeRows = sizes.filter((line) => line.quantity > 0);
     if (sizeRows.length > 0) {
       await tx.insert(cuttingSizeQuantities).values(
-        sizeRows.map((line) => ({ cuttingId: cutting!.id, color: line.color.trim(), size: line.size, quantity: line.quantity })),
+        sizeRows.map((line) => ({ cuttingId: cutting!.id, model: line.model, color: line.color.trim(), size: line.size, quantity: line.quantity })),
       );
     }
     return cutting!;
@@ -196,9 +256,13 @@ export async function issueRollToCutting(cuttingId: string, input: RollIssueInpu
 }
 
 /** Replaces an open operation's size breakdown (counts are often finalised after the cut). */
-export async function updateCuttingSizes(cuttingId: string, sizes: SizeLineInput[]) {
-  validateSizes(sizes);
+export async function updateCuttingSizes(cuttingId: string, input: SizeLineInput[]) {
   return db.transaction(async (tx) => {
+    const listed = await tx.select({ model: cuttingModels.model }).from(cuttingModels).where(eq(cuttingModels.cuttingId, cuttingId)).orderBy(asc(cuttingModels.sortOrder));
+    const [own] = await tx.select({ model: cuttingOperations.model }).from(cuttingOperations).where(eq(cuttingOperations.id, cuttingId));
+    if (!own) throw ApiError.notFound("Cutting operation not found");
+    const sizes = assignModels(input, listed.length ? listed : [own]);
+    validateSizes(sizes);
     const [cutting] = await tx.select().from(cuttingOperations).where(eq(cuttingOperations.id, cuttingId)).for("update");
     if (!cutting) throw ApiError.notFound("Cutting operation not found");
     if (cutting.status === "cancelled") throw ApiError.conflict(`${cutting.code} was cancelled`);
@@ -207,7 +271,7 @@ export async function updateCuttingSizes(cuttingId: string, sizes: SizeLineInput
     await tx.delete(cuttingSizeQuantities).where(eq(cuttingSizeQuantities.cuttingId, cuttingId));
     const rows = sizes.filter((line) => line.quantity > 0);
     if (rows.length > 0) {
-      await tx.insert(cuttingSizeQuantities).values(rows.map((line) => ({ cuttingId, color: line.color.trim(), size: line.size, quantity: line.quantity })));
+      await tx.insert(cuttingSizeQuantities).values(rows.map((line) => ({ cuttingId, model: line.model, color: line.color.trim(), size: line.size, quantity: line.quantity })));
     }
     return { updated: true };
   });
@@ -462,16 +526,27 @@ export async function listCuttingOperations(filters: CuttingFilters = {}) {
   }));
 }
 
+type SizeRow = { model: string; color: string; size: GarmentSize; quantity: number };
 async function sizesFor(cuttingIds: string[]) {
-  if (cuttingIds.length === 0) return new Map<string, { color: string; size: GarmentSize; quantity: number }[]>();
+  if (cuttingIds.length === 0) return new Map<string, SizeRow[]>();
   const rows = await db
     .select()
     .from(cuttingSizeQuantities)
     .where(inArray(cuttingSizeQuantities.cuttingId, cuttingIds))
-    .orderBy(asc(cuttingSizeQuantities.color));
-  const map = new Map<string, { color: string; size: GarmentSize; quantity: number }[]>();
-  for (const row of rows) map.set(row.cuttingId, [...(map.get(row.cuttingId) ?? []), { color: row.color, size: row.size, quantity: row.quantity }]);
+    .orderBy(asc(cuttingSizeQuantities.model), asc(cuttingSizeQuantities.color));
+  const map = new Map<string, SizeRow[]>();
+  for (const row of rows) map.set(row.cuttingId, [...(map.get(row.cuttingId) ?? []), { model: row.model, color: row.color, size: row.size, quantity: row.quantity }]);
   return map;
+}
+
+/** A cut's models, in entry order, with their codes and fabric shares. */
+export async function modelsFor(cuttingId: string) {
+  const rows = await db.select().from(cuttingModels).where(eq(cuttingModels.cuttingId, cuttingId)).orderBy(asc(cuttingModels.sortOrder));
+  if (rows.length === 0) {
+    const [own] = await db.select({ model: cuttingOperations.model }).from(cuttingOperations).where(eq(cuttingOperations.id, cuttingId));
+    return own ? [{ model: own.model, modelCode: null, fabricShare: null }] : [];
+  }
+  return rows.map((m) => ({ model: m.model, modelCode: m.modelCode, fabricShare: m.fabricShare === null ? null : num(m.fabricShare) }));
 }
 
 async function allocationsFor(cuttingIds: string[]) {
@@ -503,8 +578,9 @@ async function allocationsFor(cuttingIds: string[]) {
 export async function getCuttingDetail(cuttingId: string) {
   const [operation] = (await listCuttingOperations()).filter((op) => op.id === cuttingId);
   if (!operation) throw ApiError.notFound("Cutting operation not found");
-  const [sizes, allocations, reconciler] = await Promise.all([
+  const [sizes, models, allocations, reconciler] = await Promise.all([
     sizesFor([cuttingId]),
+    modelsFor(cuttingId),
     allocationsFor([cuttingId]),
     db
       .select({ reconciledAt: cuttingOperations.reconciledAt, name: users.fullName })
@@ -517,6 +593,7 @@ export async function getCuttingDetail(cuttingId: string) {
     reconciledAt: reconciler[0]?.reconciledAt ?? null,
     reconciledByName: reconciler[0]?.name ?? null,
     sizes: sizes.get(cuttingId) ?? [],
+    models,
     allocations: allocations.map((a) => ({
       ...a,
       startingLength: num(a.startingLength),

@@ -217,7 +217,7 @@ fabricRouter.post(
 );
 
 // --- Cutting ---------------------------------------------------------------
-const sizeLine = z.object({ color: z.string().trim().min(1).max(80), size: z.enum(GARMENT_SIZES), quantity: z.number().int().min(0).max(100000) });
+const sizeLine = z.object({ model: optionalText(150), color: z.string().trim().min(1).max(80), size: z.enum(GARMENT_SIZES), quantity: z.number().int().min(0).max(100000) });
 const rollIssue = z
   .object({ rollId: z.string().uuid().optional(), rollCode: z.string().trim().max(200).optional(), issuedLength: positive })
   .refine((v) => v.rollId || v.rollCode, { message: "Each roll needs a roll ID" });
@@ -228,6 +228,10 @@ const cuttingSchema = z.object({
   brandId: z.string().uuid(),
   productType: z.enum(["abaya", "casual"]).nullish(),
   model: z.string().trim().min(1).max(150),
+  models: z
+    .array(z.object({ model: z.string().trim().min(1).max(150), modelCode: optionalText(50), fabricShare: z.number().positive().max(100).nullish() }))
+    .max(20)
+    .optional(),
   fabricType: optionalText(150),
   fabricColor: optionalText(80),
   layers: z.number().int().min(0).max(10000).nullish(),

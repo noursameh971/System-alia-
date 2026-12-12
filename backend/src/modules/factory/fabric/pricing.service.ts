@@ -83,6 +83,9 @@ function divideRounded(a: bigint, b: bigint): bigint {
 
 export interface PiecePricing {
   cuttingId: string;
+  model: string | null;
+  /** The model's fabric share %, when the cut's cost is split by shares. */
+  fabricShare: number | null;
   pieces: number;
   fabricCost: number;
   wasteCost: number;
@@ -96,8 +99,13 @@ export interface PiecePricing {
   exact: { unitCost: string; unitPrice: string };
 }
 
-/** Prices one piece from a reconciled cut, using the current settings. */
-export async function priceCut(tx: Tx | typeof db, cuttingId: string): Promise<PiecePricing> {
+/**
+ * Prices one piece from a reconciled cut, using the current settings. For a
+ * multi-model cut, pass the model: when every model has a fabric share the
+ * cut's cost is split by those shares and then over that model's pieces;
+ * otherwise every piece in the cut carries the same material cost.
+ */
+export async function priceCut(tx: Tx | typeof db, cuttingId: string, model?: string): Promise<PiecePricing> {
   const settings = await getFactorySettings(tx);
   const [cutting] = await tx.select().from(cuttingOperations).where(eq(cuttingOperations.id, cuttingId));
   if (!cutting) throw ApiError.notFound("Cutting operation not found");
@@ -112,12 +120,32 @@ export async function priceCut(tx: Tx | typeof db, cuttingId: string): Promise<P
     `)
   ).rows;
 
-  const pieces = totals!.pieces;
+  let pieces = totals!.pieces;
   const fabric = toUnits(totals!.fabric, MONEY);
   const waste = settings.includeWasteInCost ? toUnits(totals!.waste, MONEY) : 0n;
   const expenses = toUnits(totals!.expenses, MONEY);
+  let pool = fabric + waste + expenses;
+  let shareUnits: bigint | null = null; // share % at 2 dp, when the cost is split by model shares
+
+  if (model) {
+    type ShareRow = { model: string; fabric_share: string | null; pieces: number };
+    const shares: ShareRow[] = (
+      await tx.execute<ShareRow>(sql`
+        select m.model, m.fabric_share::text as fabric_share,
+          coalesce((select sum(q.quantity)::int from cutting_size_quantities q where q.cutting_id = m.cutting_id and q.model = m.model), 0) as pieces
+        from cutting_models m where m.cutting_id = ${cuttingId}
+      `)
+    ).rows;
+    const mine = shares.find((s: ShareRow) => s.model === model);
+    if (shares.length > 1 && mine && shares.every((s: ShareRow) => s.fabric_share !== null)) {
+      shareUnits = toUnits(mine.fabric_share!, MONEY);
+      pool = divideRounded(pool * shareUnits * 100n, 10000n); // 4 dp
+      pieces = mine.pieces;
+    }
+  }
   // Material per piece kept at 4 dp until the final rounding, so splitting 100.00 across 3 pieces doesn't lose a piastre per piece early.
-  const materialPerPiece4 = pieces > 0 ? divideRounded((fabric + waste + expenses) * 100n, BigInt(pieces)) : 0n;
+  const pool4 = shareUnits === null ? pool * 100n : pool;
+  const materialPerPiece4 = pieces > 0 ? divideRounded(pool4, BigInt(pieces)) : 0n;
   const rate = toUnits(cutting.productType === "abaya" ? settings.rateAbaya : cutting.productType === "casual" ? settings.rateCasual : settings.rateDefault, MONEY);
   const unitCost4 = materialPerPiece4 + rate * 100n;
   const markup = toUnits(settings.markupPercent, MONEY); // percent at 2 dp
@@ -127,6 +155,8 @@ export async function priceCut(tx: Tx | typeof db, cuttingId: string): Promise<P
 
   return {
     cuttingId,
+    model: model ?? null,
+    fabricShare: shareUnits === null ? null : num(fromUnits(shareUnits, MONEY)),
     pieces,
     fabricCost: num(totals!.fabric),
     wasteCost: settings.includeWasteInCost ? num(totals!.waste) : 0,

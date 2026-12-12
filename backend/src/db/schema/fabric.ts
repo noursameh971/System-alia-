@@ -217,11 +217,30 @@ export const cuttingSizeQuantities = pgTable(
     cuttingId: uuid("cutting_id")
       .notNull()
       .references(() => cuttingOperations.id, { onDelete: "cascade" }),
+    /** Which of the cut's models these pieces are (see cuttingModels). */
+    model: varchar("model", { length: 150 }).notNull(),
     color: varchar("color", { length: 80 }).notNull(),
     size: varchar("size", { length: 10 }).$type<GarmentSize>().notNull(),
     quantity: integer("quantity").notNull(),
   },
-  (table) => [unique("uq_cutting_size_quantities").on(table.cuttingId, table.color, table.size)],
+  (table) => [unique("uq_cutting_size_quantities").on(table.cuttingId, table.model, table.color, table.size)],
+);
+
+/** The models (designs) in one cut — usually one; see database/migrations/0037_add_multi_model_cuts.sql. */
+export const cuttingModels = pgTable(
+  "cutting_models",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    cuttingId: uuid("cutting_id")
+      .notNull()
+      .references(() => cuttingOperations.id, { onDelete: "cascade" }),
+    model: varchar("model", { length: 150 }).notNull(),
+    modelCode: varchar("model_code", { length: 50 }),
+    /** Optional % of the cut's fabric cost carried by this model; used only when every model in the cut has one. */
+    fabricShare: numeric("fabric_share", { precision: 5, scale: 2 }),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [unique("uq_cutting_models").on(table.cuttingId, table.model)],
 );
 
 export type RollMovementType = "receipt" | "issue" | "consume" | "return" | "waste" | "damage" | "adjustment" | "transfer" | "status";
@@ -284,6 +303,7 @@ export const garmentBatchLines = pgTable(
     batchId: uuid("batch_id")
       .notNull()
       .references(() => garmentProductionBatches.id, { onDelete: "cascade" }),
+    model: varchar("model", { length: 150 }).notNull(),
     color: varchar("color", { length: 80 }).notNull(),
     size: varchar("size", { length: 10 }).notNull(),
     cutQuantity: integer("cut_quantity").notNull(),
@@ -294,7 +314,7 @@ export const garmentBatchLines = pgTable(
     completed: integer("completed").notNull().default(0),
     rejected: integer("rejected").notNull().default(0),
   },
-  (table) => [unique("uq_garment_batch_lines").on(table.batchId, table.color, table.size)],
+  (table) => [unique("uq_garment_batch_lines").on(table.batchId, table.model, table.color, table.size)],
 );
 
 export const garmentProductionMoves = pgTable(

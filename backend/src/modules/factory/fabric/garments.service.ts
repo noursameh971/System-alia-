@@ -69,7 +69,7 @@ export async function sendCuttingToProduction(cuttingId: string, input: { respon
       })
       .returning();
     await tx.insert(garmentBatchLines).values(
-      lines.map((line) => ({ batchId: batch!.id, color: line.color, size: line.size, cutQuantity: line.quantity, waiting: line.quantity })),
+      lines.map((line) => ({ batchId: batch!.id, model: line.model, color: line.color, size: line.size, cutQuantity: line.quantity, waiting: line.quantity })),
     );
     return batch!;
   });
@@ -145,7 +145,7 @@ export async function moveProductionStage(
       .where(eq(garmentBatchLines.id, line.id));
     // Completed pieces are priced from their cut at this moment, with the current settings.
     const [batch] = await tx.select().from(garmentProductionBatches).where(eq(garmentProductionBatches.id, line.batchId));
-    const pricing = input.toStage === "completed" ? (await priceCut(tx, batch!.cuttingId)).exact : null;
+    const pricing = input.toStage === "completed" ? (await priceCut(tx, batch!.cuttingId, line.model)).exact : null;
     await tx.insert(garmentProductionMoves).values({
       lineId: line.id,
       fromStage: input.fromStage,
@@ -160,7 +160,7 @@ export async function moveProductionStage(
     if (pricing) {
       await addToGarmentStock(
         tx,
-        { brandId: batch!.brandId, model: batch!.model, fabricType: batch!.fabricType, color: line.color, size: line.size },
+        { brandId: batch!.brandId, model: line.model, fabricType: batch!.fabricType, color: line.color, size: line.size },
         input.quantity,
         pricing,
         line.id,
@@ -223,12 +223,27 @@ export async function listProductionBatches(filters: { brandId?: string; from?: 
     )
     .orderBy(desc(garmentProductionBatches.createdAt));
 
-  const lines = await db.select().from(garmentBatchLines).orderBy(asc(garmentBatchLines.color), asc(garmentBatchLines.size));
+  const lines = await db.select().from(garmentBatchLines).orderBy(asc(garmentBatchLines.model), asc(garmentBatchLines.color), asc(garmentBatchLines.size));
   const byBatch = new Map<string, typeof lines>();
   for (const line of lines) byBatch.set(line.batchId, [...(byBatch.get(line.batchId) ?? []), line]);
 
   // Current price per piece for each batch's cut, so the screen shows what completed pieces will be charged at.
   const pricing = new Map(await Promise.all(batches.map(async (b) => [b.id, await priceCut(db, b.cuttingId)] as const)));
+  // Multi-model batches: each model's own price (differs only when the cut's fabric is split by shares).
+  const view = (p: Awaited<ReturnType<typeof priceCut>>) => ({ materialPerPiece: p.materialPerPiece, manufacturingRate: p.manufacturingRate, unitCost: p.unitCost, markupPercent: p.markupPercent, unitPrice: p.unitPrice });
+  const modelPricing = new Map<string, { model: string; fabricShare: number | null; pricing: ReturnType<typeof view> }[]>();
+  for (const b of batches) {
+    const models = [...new Set((byBatch.get(b.id) ?? []).map((l) => l.model))];
+    if (models.length > 1) {
+      modelPricing.set(
+        b.id,
+        await Promise.all(models.map(async (model) => {
+          const p = await priceCut(db, b.cuttingId, model);
+          return { model, fabricShare: p.fabricShare, pricing: view(p) };
+        })),
+      );
+    }
+  }
   return batches.map((batch) => {
     const batchLines = byBatch.get(batch.id) ?? [];
     const totals = batchLines.reduce(
@@ -249,7 +264,8 @@ export async function listProductionBatches(filters: { brandId?: string; from?: 
       status: batchStatus(batchLines, false),
       totals,
       lines: batchLines,
-      pricing: { materialPerPiece: price.materialPerPiece, manufacturingRate: price.manufacturingRate, unitCost: price.unitCost, markupPercent: price.markupPercent, unitPrice: price.unitPrice },
+      pricing: view(price),
+      modelPricing: modelPricing.get(batch.id) ?? [],
     };
   });
 }

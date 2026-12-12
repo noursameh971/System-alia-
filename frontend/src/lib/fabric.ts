@@ -326,6 +326,8 @@ export interface CuttingSummary {
   createdByName: string;
 }
 export interface SizeLine {
+  /** Which of the cut's models (omitted when sending = the first model). */
+  model: string;
   color: string;
   size: GarmentSize;
   quantity: number;
@@ -350,7 +352,14 @@ export interface CuttingDetail extends CuttingSummary {
   reconciledAt: string | null;
   reconciledByName: string | null;
   sizes: SizeLine[];
+  models: CuttingModel[];
   allocations: CuttingAllocation[];
+}
+export interface CuttingModel {
+  model: string;
+  modelCode: string | null;
+  /** % of the cut's fabric cost; null = split evenly per piece. */
+  fabricShare: number | null;
 }
 export interface CreateCuttingInput {
   kind: "bulk" | "order";
@@ -359,6 +368,7 @@ export interface CreateCuttingInput {
   brandId: string;
   productType?: "abaya" | "casual" | null;
   model: string;
+  models?: { model: string; modelCode?: string | null; fabricShare?: number | null }[];
   fabricType?: string;
   fabricColor?: string;
   layers?: number | null;
@@ -392,6 +402,8 @@ export interface BrandDesign {
   id: string;
   name: string;
   patternNumber: string | null;
+  /** Model number shown next to the name (pattern number, or the number in the brand's SKUs). */
+  code: string | null;
   source: "product" | "factory";
 }
 export const listBrandDesigns = (brandId: string) => apiFetch<BrandDesign[]>(`${BASE}/designs?brandId=${encodeURIComponent(brandId)}`);
@@ -452,6 +464,7 @@ export const skipCuttingImportRows = (id: string, rowIds: string[]) => post<Cutt
 export interface BatchLine {
   id: string;
   batchId: string;
+  model: string;
   color: string;
   size: string;
   cutQuantity: number;
@@ -480,7 +493,16 @@ export interface ProductionBatch {
   totals: { cut: number; waiting: number; inProduction: number; qualityControl: number; rework: number; completed: number; rejected: number };
   lines: BatchLine[];
   /** What a completed piece from this batch is costed and charged at, with today's settings. */
-  pricing: { materialPerPiece: number; manufacturingRate: number; unitCost: number; markupPercent: number; unitPrice: number };
+  pricing: PieceCost;
+  /** Per model, for a batch with several models. */
+  modelPricing: { model: string; fabricShare: number | null; pricing: PieceCost }[];
+}
+export interface PieceCost {
+  materialPerPiece: number;
+  manufacturingRate: number;
+  unitCost: number;
+  markupPercent: number;
+  unitPrice: number;
 }
 export interface GarmentStockLine {
   id: string;

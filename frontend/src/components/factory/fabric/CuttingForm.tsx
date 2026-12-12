@@ -26,11 +26,25 @@ import {
 } from "./shared";
 import { DesignPicker, RollOptions, useAvailableRolls } from "./Pickers";
 import {
-  SizeGrid,
+  ModelSizeGrids,
   emptyColorRow,
   linesFromRows,
   type ColorRow,
 } from "./SizeGrid";
+
+interface ModelEntry {
+  model: string;
+  code: string | null;
+  /** Fabric share % (only used with several models; all blank = split per piece). */
+  share: string;
+  rows: ColorRow[];
+}
+const emptyModel = (): ModelEntry => ({
+  model: "",
+  code: null,
+  share: "",
+  rows: [emptyColorRow()],
+});
 
 interface RollLine {
   code: string;
@@ -60,7 +74,6 @@ export function CuttingForm({
     cutterName: "",
     brandId: "",
     productType: "" as "" | "abaya" | "casual",
-    model: "",
     fabricType: "",
     fabricColor: "",
     layers: "",
@@ -72,12 +85,17 @@ export function CuttingForm({
   const [rolls, setRolls] = useState<RollLine[]>([
     { code: initialRoll ?? "", meters: "", roll: null, error: null },
   ]);
-  const [colorRows, setColorRows] = useState<ColorRow[]>([emptyColorRow()]);
+  const [models, setModels] = useState<ModelEntry[]>([emptyModel()]);
+  const multi = models.length > 1;
+  const updateModel = (index: number, patch: Partial<ModelEntry>) =>
+    setModels((ms) => ms.map((m, i) => (i === index ? { ...m, ...patch } : m)));
+  const shareTotal = models.reduce((sum, m) => sum + (Number(m.share) || 0), 0);
   const [orderLine, setOrderLine] = useState<{
+    modelIndex: number;
     color: string;
     size: GarmentSize;
     quantity: string;
-  }>({ color: "", size: "M", quantity: "1" });
+  }>({ modelIndex: 0, color: "", size: "M", quantity: "1" });
   const [saving, setSaving] = useState(false);
   const availableRolls = useAvailableRolls();
   const set = (key: keyof typeof header, value: string) =>
@@ -120,12 +138,22 @@ export function CuttingForm({
     e.preventDefault();
     const rollLines = rolls.filter((r) => r.code.trim());
     if (rollLines.length === 0) return toast.error(t("Add at least one roll"));
+    if (models.some((m) => !m.model.trim()))
+      return toast.error(t("Every model needs a name"));
+    const orderModel =
+      models[Math.min(orderLine.modelIndex, models.length - 1)]!;
     const sizes =
       kind === "bulk"
-        ? linesFromRows(colorRows)
+        ? models.flatMap((m) =>
+            linesFromRows(m.rows).map((line) => ({
+              ...line,
+              model: m.model.trim(),
+            })),
+          )
         : orderLine.color.trim() && Number(orderLine.quantity) > 0
           ? [
               {
+                model: orderModel.model.trim(),
                 color: orderLine.color.trim(),
                 size: orderLine.size,
                 quantity: Number(orderLine.quantity),
@@ -140,7 +168,12 @@ export function CuttingForm({
         cutterName: header.cutterName || undefined,
         brandId: header.brandId,
         productType: header.productType || null,
-        model: header.model,
+        model: models[0]!.model.trim(),
+        models: models.map((m) => ({
+          model: m.model.trim(),
+          modelCode: m.code,
+          fabricShare: multi && m.share ? Number(m.share) : null,
+        })),
         fabricType: header.fabricType || undefined,
         fabricColor: header.fabricColor || undefined,
         layers: header.layers ? Number(header.layers) : null,
@@ -241,14 +274,6 @@ export function CuttingForm({
               />
             </Field>
           ) : null}
-          <Field label="Model / design">
-            <DesignPicker
-              required
-              brandId={header.brandId}
-              value={header.model}
-              onChange={(value) => set("model", value)}
-            />
-          </Field>
           <Field label="Fabric type">
             <Input
               value={header.fabricType}
@@ -294,6 +319,80 @@ export function CuttingForm({
               onChange={(e) => set("notes", e.target.value)}
             />
           </Field>
+        </div>
+        <div className="mt-4 flex flex-col gap-2">
+          <p className="text-sm font-medium text-slate-700">{t("Models")}</p>
+          {models.map((m, index) => (
+            <div key={index} className="flex flex-wrap items-center gap-2">
+              <div className="min-w-56 flex-1">
+                <DesignPicker
+                  required
+                  brandId={header.brandId}
+                  value={m.model}
+                  onChange={(name, code) =>
+                    updateModel(index, { model: name, code })
+                  }
+                />
+              </div>
+              <Input
+                className="w-28 font-mono"
+                dir="ltr"
+                placeholder={t("Model no.")}
+                value={m.code ?? ""}
+                onChange={(e) =>
+                  updateModel(index, { code: e.target.value || null })
+                }
+                aria-label={t("Model no.")}
+              />
+              {multi ? (
+                <Input
+                  className="w-24"
+                  inputMode="decimal"
+                  placeholder={t("Fabric %")}
+                  value={m.share}
+                  onChange={(e) =>
+                    updateModel(index, {
+                      share: e.target.value.replace(/[^0-9.]/g, ""),
+                    })
+                  }
+                  aria-label={t("Fabric %")}
+                />
+              ) : null}
+              {multi ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  onClick={() => {
+                    setModels((ms) => ms.filter((_, i) => i !== index));
+                    setOrderLine((o) => ({ ...o, modelIndex: 0 }));
+                  }}
+                  aria-label={t("Remove model")}
+                >
+                  <Trash2 className="size-4 text-red-500" />
+                </Button>
+              ) : null}
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setModels((ms) => [...ms, emptyModel()])}
+            >
+              <Plus className="size-3.5" />
+              {t("Add another model")}
+            </Button>
+            {multi && shareTotal > 0 ? (
+              <span
+                className={`text-sm tabular-nums ${Math.round(shareTotal * 100) === 10000 ? "text-emerald-700" : "text-rose-600"}`}
+              >
+                {t("Fabric %")}: {Math.round(shareTotal * 100) / 100}% / 100%
+              </span>
+            ) : null}
+          </div>
         </div>
       </Panel>
 
@@ -430,9 +529,37 @@ export function CuttingForm({
         title={kind === "bulk" ? "Pieces cut by color and size" : "Order piece"}
       >
         {kind === "bulk" ? (
-          <SizeGrid rows={colorRows} onChange={setColorRows} />
+          <ModelSizeGrids
+            groups={models.map((m) => ({ model: m.model, rows: m.rows }))}
+            onChange={(groups) =>
+              setModels((ms) =>
+                ms.map((m, i) => ({ ...m, rows: groups[i]!.rows })),
+              )
+            }
+          />
         ) : (
-          <div className="grid max-w-xl grid-cols-3 gap-3">
+          <div className="grid max-w-2xl grid-cols-3 gap-3 sm:grid-cols-4">
+            {multi ? (
+              <Field label="Model">
+                <Select
+                  value={String(
+                    Math.min(orderLine.modelIndex, models.length - 1),
+                  )}
+                  onChange={(e) =>
+                    setOrderLine((o) => ({
+                      ...o,
+                      modelIndex: Number(e.target.value),
+                    }))
+                  }
+                >
+                  {models.map((m, i) => (
+                    <option key={i} value={i}>
+                      {m.model || "—"}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
             <Field label="Color">
               <Input
                 value={orderLine.color}

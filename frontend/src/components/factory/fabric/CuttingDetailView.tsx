@@ -57,10 +57,10 @@ import {
   todayCairo,
 } from "./shared";
 import {
-  SizeGrid,
-  linesFromRows,
-  rowsFromLines,
-  type ColorRow,
+  ModelSizeGrids,
+  linesFromModelRows,
+  modelRowsFromLines,
+  type ModelRows,
 } from "./SizeGrid";
 
 const hundredths = (value: string | number | null | undefined) =>
@@ -72,7 +72,7 @@ export function CuttingDetailView({ cuttingId }: { cuttingId: string }) {
     ["fabric-cutting", cuttingId],
     () => getCutting(cuttingId),
   );
-  const [editingSizes, setEditingSizes] = useState<ColorRow[] | null>(null);
+  const [editingSizes, setEditingSizes] = useState<ModelRows[] | null>(null);
   const [dialog, setDialog] = useState<
     "cancel" | "production" | "expense" | "roll" | null
   >(null);
@@ -85,7 +85,16 @@ export function CuttingDetailView({ cuttingId }: { cuttingId: string }) {
     <div className="flex flex-col gap-6">
       <Panel
         title={`${data.code} — ${data.model}`}
-        subtitle={`${data.kind === "order" ? t("Order cutting") : t("Bulk cutting")} · ${data.cutDate}`}
+        subtitle={[
+          data.kind === "order" ? t("Order cutting") : t("Bulk cutting"),
+          data.cutDate,
+          ...data.models
+            .filter((m) => m.modelCode || m.fabricShare !== null)
+            .map(
+              (m) =>
+                `${m.model}${m.modelCode ? ` #${m.modelCode}` : ""}${m.fabricShare !== null ? ` (${m.fabricShare}%)` : ""}`,
+            ),
+        ].join(" · ")}
         actions={
           <>
             {data.status === "issued" ? (
@@ -214,7 +223,14 @@ export function CuttingDetailView({ cuttingId }: { cuttingId: string }) {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setEditingSizes(rowsFromLines(data.sizes))}
+              onClick={() =>
+                setEditingSizes(
+                  modelRowsFromLines(
+                    data.sizes,
+                    data.models.map((m) => m.model),
+                  ),
+                )
+              }
             >
               <Pencil className="size-3.5" />
               {t("Edit counts")}
@@ -224,12 +240,15 @@ export function CuttingDetailView({ cuttingId }: { cuttingId: string }) {
       >
         {editingSizes ? (
           <div className="flex flex-col gap-3">
-            <SizeGrid rows={editingSizes} onChange={setEditingSizes} />
+            <ModelSizeGrids groups={editingSizes} onChange={setEditingSizes} />
             <div className="flex gap-2">
               <Button
                 size="sm"
                 onClick={() =>
-                  void updateCuttingSizes(data.id, linesFromRows(editingSizes))
+                  void updateCuttingSizes(
+                    data.id,
+                    linesFromModelRows(editingSizes),
+                  )
                     .then(() => {
                       toast.success(t("Counts saved"));
                       setEditingSizes(null);
@@ -250,7 +269,13 @@ export function CuttingDetailView({ cuttingId }: { cuttingId: string }) {
             </div>
           </div>
         ) : data.sizes.length ? (
-          <SizeGrid rows={rowsFromLines(data.sizes)} readOnly />
+          <ModelSizeGrids
+            groups={modelRowsFromLines(
+              data.sizes,
+              data.models.map((m) => m.model),
+            )}
+            readOnly
+          />
         ) : (
           <p className="text-sm text-slate-500">
             {t("No pieces recorded yet.")}

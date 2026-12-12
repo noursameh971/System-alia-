@@ -93,10 +93,10 @@ export async function getScanReconciliation(input: { date: string; jobId?: strin
   const system = new Map(scanned.rows.map((r) => [r.roll_code, r]));
 
   const scannedPieces = await db.execute<{ model: string; color: string; pieces: number }>(sql`
-    select c.model, q.color, sum(q.quantity)::int as pieces
+    select q.model, q.color, sum(q.quantity)::int as pieces
     from cutting_size_quantities q join cutting_operations c on c.id = q.cutting_id
     where c.cut_date = ${input.date} and c.status <> 'cancelled' and c.import_row_id is null
-    group by c.model, q.color
+    group by q.model, q.color
   `);
 
   const onHand = new Map(

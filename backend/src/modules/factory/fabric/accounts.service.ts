@@ -326,8 +326,8 @@ export async function getFabricDashboard(brandId?: string) {
     group by c.cut_date order by c.cut_date
   `);
   const byModel = await db.execute<{ label: string; pieces: number }>(sql`
-    select c.model as label, sum(q.quantity)::int as pieces from cutting_size_quantities q join cutting_operations c on c.id = q.cutting_id
-    where c.status <> 'cancelled' and c.cut_date >= ${monthStart} and ${brandFilter("c.brand_id")} group by c.model order by 2 desc limit 10
+    select q.model as label, sum(q.quantity)::int as pieces from cutting_size_quantities q join cutting_operations c on c.id = q.cutting_id
+    where c.status <> 'cancelled' and c.cut_date >= ${monthStart} and ${brandFilter("c.brand_id")} group by q.model order by 2 desc limit 10
   `);
   const bySize = await db.execute<{ label: string; pieces: number }>(sql`
     select q.size as label, sum(q.quantity)::int as pieces from cutting_size_quantities q join cutting_operations c on c.id = q.cutting_id
