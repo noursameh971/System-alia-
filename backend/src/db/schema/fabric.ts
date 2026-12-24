@@ -173,6 +173,9 @@ export const cuttingOperations = pgTable(
     reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
     reconciledBy: uuid("reconciled_by").references(() => users.id, { onDelete: "restrict" }),
     importRowId: uuid("import_row_id"),
+    /** Set when an admin reverted this closed cut (status becomes cancelled); see factory_audit_log. */
+    revertedAt: timestamp("reverted_at", { withTimezone: true }),
+    revertedBy: uuid("reverted_by").references(() => users.id, { onDelete: "set null" }),
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
@@ -474,4 +477,24 @@ export const factorySettings = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [check("factory_settings_id_check", sql`${table.id} = 1`)],
+);
+
+/** Admin corrections in the Factory module: who, when, before / after. */
+export const factoryAuditLog = pgTable(
+  "factory_audit_log",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    entityType: varchar("entity_type", { length: 40 }).notNull(),
+    entityId: uuid("entity_id").notNull(),
+    entityCode: varchar("entity_code", { length: 40 }),
+    action: varchar("action", { length: 40 }).notNull(),
+    reason: text("reason"),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    performedBy: uuid("performed_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("ix_factory_audit_log_entity").on(table.entityType, table.entityId, table.createdAt)],
 );

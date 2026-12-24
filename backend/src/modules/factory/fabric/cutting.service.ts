@@ -60,7 +60,7 @@ export interface CuttingModelInput {
 }
 
 /** Normalises a cut's model list and checks it: unique names, and fabric shares on all models summing to 100, or on none. */
-function normaliseModels(models: CuttingModelInput[] | undefined, fallback: string): Required<CuttingModelInput>[] {
+export function normaliseModels(models: CuttingModelInput[] | undefined, fallback: string): Required<CuttingModelInput>[] {
   const list = (models?.length ? models : [{ model: fallback }]).map((m) => ({
     model: m.model.trim(),
     modelCode: m.modelCode?.trim() || null,
@@ -84,7 +84,7 @@ function normaliseModels(models: CuttingModelInput[] | undefined, fallback: stri
 }
 
 /** The label stored on the cut itself (used in lists and reports): "Top + Bottom". */
-const modelLabel = (models: { model: string }[]) => models.map((m) => m.model).join(" + ").slice(0, 150);
+export const modelLabel = (models: { model: string }[]) => models.map((m) => m.model).join(" + ").slice(0, 150);
 
 /** Fills in each size line's model (default: the first) and refuses lines for a model that isn't in the cut. */
 function assignModels(sizes: SizeLineInput[], models: { model: string }[]): (SizeLineInput & { model: string })[] {

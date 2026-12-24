@@ -22,6 +22,8 @@ import {
   listFactoryExpenses,
 } from "./accounts.service.js";
 import { createBrandDesign, listBrandDesigns } from "./designs.service.js";
+import { changeCuttingModels, listCuttingAudit, revertClosedCut } from "./cuttingAdmin.service.js";
+import { requireRole } from "../../../middleware/auth.js";
 import {
   cancelCuttingOperation,
   createCuttingOperation,
@@ -281,6 +283,28 @@ fabricRouter.post(
   ),
   ok((req) => reconcileCuttingOperation(param(req, "id"), req.body, actor(req))),
 );
+// Admin corrections on closed cuts (the Factory module is admin-only already; stated again here on purpose).
+fabricRouter.put(
+  "/cutting/:id/models",
+  requireRole("admin"),
+  validateBody(
+    z.object({
+      models: z
+        .array(z.object({ previousModel: z.string().trim().min(1).max(150), model: z.string().trim().min(1).max(150), modelCode: optionalText(50), fabricShare: z.number().positive().max(100).nullish() }))
+        .min(1)
+        .max(20),
+      reason: optionalText(500),
+    }),
+  ),
+  ok((req) => changeCuttingModels(param(req, "id"), req.body, actor(req))),
+);
+fabricRouter.post(
+  "/cutting/:id/revert",
+  requireRole("admin"),
+  validateBody(z.object({ reason: z.string().trim().min(3).max(500) })),
+  ok((req) => revertClosedCut(param(req, "id"), req.body.reason, actor(req))),
+);
+fabricRouter.get("/cutting/:id/audit", ok((req) => listCuttingAudit(param(req, "id"))));
 fabricRouter.post("/cutting/:id/cancel", validateBody(z.object({ reason: z.string().trim().min(3).max(500) })), ok((req) => cancelCuttingOperation(param(req, "id"), req.body.reason, actor(req))));
 fabricRouter.post(
   "/cutting/:id/production",

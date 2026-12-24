@@ -411,6 +411,19 @@ export const createBrandDesign = (input: { brandId: string; name: string; patter
 export const listOpenCutting = () => apiFetch<{ id: string; code: string; model: string; brandName: string; cutDate: string; kind: string }[]>(`${BASE}/cutting/open`);
 export const getCutting = (id: string) => apiFetch<CuttingDetail>(`${BASE}/cutting/${id}`);
 export const getDailyCutting = (date: string, brandId?: string) => apiFetch<DailyCuttingReport>(`${BASE}/cutting/daily${qs({ brandId })}${brandId ? "&" : "?"}date=${date}`);
+export const changeCuttingModels = (id: string, input: { models: { previousModel: string; model: string; modelCode?: string | null; fabricShare?: number | null }[]; reason?: string }) =>
+  post<{ updated: true; stockPiecesMoved: number; notMoved: { model: string; color: string; size: string; pieces: number }[] }>(`/cutting/${id}/models`, input, "PUT");
+export const revertCutting = (id: string, reason: string) => post<{ reverted: true }>(`/cutting/${id}/revert`, { reason });
+export interface CuttingAuditEntry {
+  id: string;
+  action: "change_models" | "revert" | string;
+  reason: string | null;
+  before: { models?: CuttingModel[]; status?: string; consumed?: string; waste?: string } | null;
+  after: { models?: CuttingModel[]; status?: string; stockPiecesMoved?: number; stockPiecesRemoved?: number } | null;
+  createdAt: string;
+  byName: string | null;
+}
+export const getCuttingAudit = (id: string) => apiFetch<CuttingAuditEntry[]>(`${BASE}/cutting/${id}/audit`);
 export const createCutting = (input: CreateCuttingInput) => post<{ id: string; code: string }>("/cutting", input);
 export const issueRollToCutting = (id: string, rollCode: string, issuedLength: number) => post(`/cutting/${id}/rolls`, { rollCode, issuedLength });
 export const updateCuttingSizes = (id: string, sizes: SizeLine[]) => post(`/cutting/${id}/sizes`, { sizes }, "PUT");

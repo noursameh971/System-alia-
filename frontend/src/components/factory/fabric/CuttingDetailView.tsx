@@ -10,13 +10,17 @@ import {
   Pencil,
   Plus,
   Receipt,
+  Undo2,
   XCircle,
 } from "lucide-react";
 import {
   EXPENSE_CATEGORIES,
   cancelCutting,
+  changeCuttingModels,
   createExpense,
   getCutting,
+  getCuttingAudit,
+  revertCutting,
   issueRollToCutting,
   reconcileCutting,
   sendToProduction,
@@ -25,6 +29,7 @@ import {
   type ExpenseCategory,
 } from "@/lib/fabric";
 import { useLocale } from "@/context/LocaleContext";
+import { DesignPicker } from "./Pickers";
 import { formatPrice } from "@/lib/formatPrice";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/button";
@@ -72,14 +77,21 @@ export function CuttingDetailView({ cuttingId }: { cuttingId: string }) {
     ["fabric-cutting", cuttingId],
     () => getCutting(cuttingId),
   );
+  const { data: history, mutate: refreshHistory } = useSWR(
+    ["fabric-cutting-audit", cuttingId],
+    () => getCuttingAudit(cuttingId),
+  );
   const [editingSizes, setEditingSizes] = useState<ModelRows[] | null>(null);
   const [dialog, setDialog] = useState<
-    "cancel" | "production" | "expense" | "roll" | null
+    "cancel" | "production" | "expense" | "roll" | "models" | "revert" | null
   >(null);
 
   if (isLoading) return <Loading />;
   if (error || !data) return <LoadError error={error} />;
-  const refresh = () => void mutate();
+  const refresh = () => {
+    void mutate();
+    void refreshHistory();
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -140,6 +152,27 @@ export function CuttingDetailView({ cuttingId }: { cuttingId: string }) {
               >
                 <Receipt className="size-3.5" />
                 {t("Book expense")}
+              </Button>
+            ) : null}
+            {data.status !== "cancelled" ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setDialog("models")}
+              >
+                <Pencil className="size-3.5" />
+                {t("Edit models")}
+              </Button>
+            ) : null}
+            {data.status === "reconciled" ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-rose-600"
+                onClick={() => setDialog("revert")}
+              >
+                <Undo2 className="size-3.5" />
+                {t("Revert cut")}
               </Button>
             ) : null}
           </>
@@ -307,7 +340,253 @@ export function CuttingDetailView({ cuttingId }: { cuttingId: string }) {
           onDone={refresh}
         />
       ) : null}
+      {dialog === "models" ? (
+        <ModelsDialog
+          cutting={data}
+          onClose={() => setDialog(null)}
+          onDone={refresh}
+        />
+      ) : null}
+      {dialog === "revert" ? (
+        <RevertDialog
+          cutting={data}
+          onClose={() => setDialog(null)}
+          onDone={refresh}
+        />
+      ) : null}
+
+      {history?.length ? (
+        <Panel title="Change history">
+          <ul className="flex flex-col divide-y divide-slate-100 text-sm">
+            {history.map((h) => (
+              <li
+                key={h.id}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
+              >
+                <span>
+                  <strong>
+                    {t(h.action === "revert" ? "Reverted" : "Models changed")}
+                  </strong>
+                  {h.action === "change_models" ? (
+                    <span className="text-slate-600">
+                      {": "}
+                      {(h.before?.models ?? [])
+                        .map((m) => m.model)
+                        .join(" + ")}{" "}
+                      →{" "}
+                      {(h.after?.models ?? []).map((m) => m.model).join(" + ")}
+                    </span>
+                  ) : null}
+                  {h.reason ? (
+                    <span className="text-slate-500"> — {h.reason}</span>
+                  ) : null}
+                </span>
+                <span className="text-xs text-slate-500">
+                  {h.byName ?? "—"} · {new Date(h.createdAt).toLocaleString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
     </div>
+  );
+}
+
+/** Admin correction: rename / reassign the cut's model(s), even after it's closed. */
+function ModelsDialog({
+  cutting,
+  onClose,
+  onDone,
+}: {
+  cutting: CuttingDetail;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useLocale();
+  const [rows, setRows] = useState(
+    cutting.models.map((m) => ({
+      previousModel: m.model,
+      model: m.model,
+      code: m.modelCode,
+      share: m.fabricShare === null ? "" : String(m.fabricShare),
+    })),
+  );
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const multi = rows.length > 1;
+  const update = (index: number, patch: Partial<(typeof rows)[number]>) =>
+    setRows((rs) => rs.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  async function save() {
+    setSaving(true);
+    try {
+      const result = await changeCuttingModels(cutting.id, {
+        models: rows.map((r) => ({
+          previousModel: r.previousModel,
+          model: r.model.trim(),
+          modelCode: r.code,
+          fabricShare: multi && r.share ? Number(r.share) : null,
+        })),
+        reason: reason.trim() || undefined,
+      });
+      toast.success(
+        result.stockPiecesMoved
+          ? `${t("Models updated")} · ${result.stockPiecesMoved} ${t("finished pieces moved")}`
+          : t("Models updated"),
+      );
+      if (result.notMoved.length)
+        toast.warning(
+          `${result.notMoved.reduce((s, n) => s + n.pieces, 0)} ${t("pieces already delivered stay under the old model")}`,
+        );
+      onClose();
+      onDone();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>
+            {cutting.code} — {t("Edit models")}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-3">
+          {rows.map((r, index) => (
+            <div key={r.previousModel} className="flex flex-col gap-1">
+              {r.model !== r.previousModel ? (
+                <span className="text-xs text-slate-500">
+                  {r.previousModel} →
+                </span>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <div className="min-w-52 flex-1">
+                  <DesignPicker
+                    brandId={cutting.brandId}
+                    value={r.model}
+                    onChange={(name, code) =>
+                      update(index, { model: name, code: code ?? r.code })
+                    }
+                    required
+                  />
+                </div>
+                <Input
+                  className="w-24 font-mono"
+                  dir="ltr"
+                  placeholder={t("Model no.")}
+                  value={r.code ?? ""}
+                  onChange={(e) =>
+                    update(index, { code: e.target.value || null })
+                  }
+                />
+                {multi ? (
+                  <Input
+                    className="w-20"
+                    inputMode="decimal"
+                    placeholder={t("Fabric %")}
+                    value={r.share}
+                    onChange={(e) =>
+                      update(index, {
+                        share: e.target.value.replace(/[^0-9.]/g, ""),
+                      })
+                    }
+                  />
+                ) : null}
+              </div>
+            </div>
+          ))}
+          <Input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder={t("Reason")}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
+            {t("Cancel")}
+          </Button>
+          <Button
+            onClick={() => void save()}
+            disabled={saving || rows.some((r) => !r.model.trim())}
+          >
+            {saving ? t("Saving...") : t("Save")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Admin: undo a closed cut completely — fabric back on its rolls, its finished pieces out of stock, cut cancelled. */
+function RevertDialog({
+  cutting,
+  onClose,
+  onDone,
+}: {
+  cutting: CuttingDetail;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useLocale();
+  const [reason, setReason] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [saving, setSaving] = useState(false);
+  return (
+    <SimpleDialog
+      title="Revert this closed cut?"
+      onClose={() => !saving && onClose()}
+    >
+      <ul className="list-disc ps-5 text-sm text-slate-700">
+        <li>
+          {fmtM(cutting.consumed + cutting.waste)} {t("go back on the rolls")}
+        </li>
+        {cutting.batchId ? (
+          <li>{t("Its production batch and finished pieces are removed")}</li>
+        ) : null}
+        <li>{t("The cut is marked cancelled. This can't be undone.")}</li>
+      </ul>
+      <Input
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder={t("Reason")}
+      />
+      <Input
+        value={confirm}
+        onChange={(e) => setConfirm(e.target.value)}
+        placeholder={`${t("Type")} ${cutting.code}`}
+        dir="ltr"
+        className="font-mono"
+      />
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} disabled={saving}>
+          {t("Keep it")}
+        </Button>
+        <Button
+          className="bg-red-600 text-white hover:bg-red-500"
+          disabled={
+            saving ||
+            reason.trim().length < 3 ||
+            confirm.trim().toUpperCase() !== cutting.code
+          }
+          onClick={() => {
+            setSaving(true);
+            void revertCutting(cutting.id, reason.trim())
+              .then(() => {
+                toast.success(t("Cut reverted — fabric back on the rolls"));
+                onClose();
+                onDone();
+              })
+              .catch((err) => toast.error(errorMessage(err)))
+              .finally(() => setSaving(false));
+          }}
+        >
+          {t("Revert cut")}
+        </Button>
+      </DialogFooter>
+    </SimpleDialog>
   );
 }
 
